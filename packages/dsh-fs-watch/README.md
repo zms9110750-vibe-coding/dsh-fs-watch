@@ -141,4 +141,4 @@ pnpm run smoke   # 导入 lib/index.mjs 校验导出与默认值，并检查 lib
 
 - 未在隔离 profile 里安装启动过；上面「已实现」的部分只通过了 `tsc`、单元测试与产物导入冒烟。
 - 配置页未在真实页面验证（布局、控件外观、写回后的重渲染），也依赖宿主为 `fs-watch` 条目提供设置命名空间。
-- 逐条清单见 [docs/DETAIL.md](docs/DETAIL.md) 的「未验证」段。
+- 逐条清单见 [docs/DETAIL.md](docs/DETAIL.md) 的「未验证」段；人工验收步骤见 [docs/VERIFY.md](docs/VERIFY.md)（尚未执行）。
