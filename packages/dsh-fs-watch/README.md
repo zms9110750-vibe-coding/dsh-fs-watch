@@ -132,11 +132,13 @@ pnpm run smoke   # 导入 lib/index.mjs 校验导出与默认值，并检查 lib
 - 右侧栏「追踪规则」面板：读、失焦自动保存、静音提示与「删掉并恢复」；不显示任何扫描结果。
 - 宿主 `fsWatchRule` Remote 服务（`getRule` / `setRule`）与浏览器端 descriptor 挂载。
 
+
 **未接线**
 
-- 插件详情页的自定义设置界面（详情页的配置区是插件自报的座位，不注册就是空的）。
+- 无。配置页已注册在插件详情页的 `plugins.row.config` 座位（key `dsh-fs-watch#fs-watch`），三组九项，改动即时写回。
 
 **未验证**
 
 - 未在隔离 profile 里安装启动过；上面「已实现」的部分只通过了 `tsc`、单元测试与产物导入冒烟。
+- 配置页未在真实页面验证（布局、控件外观、写回后的重渲染），也依赖宿主为 `fs-watch` 条目提供设置命名空间。
 - 逐条清单见 [docs/DETAIL.md](docs/DETAIL.md) 的「未验证」段。

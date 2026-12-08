@@ -1,0 +1,279 @@
+/**
+ * The plugin's configuration page: nine settings in three groups.
+ *
+ * Rendered into the plugin detail page's `plugins.row.config` seat, so the page
+ * supplies the Host-backed form (`view`/`form` owner props) and this component
+ * only draws rows and issues single-field writes. There is no save button:
+ * switches, radios, and the slider write immediately; the rule editor and the
+ * limit box commit on blur, because writing on every keystroke would either
+ * fight the caret or send values the user is still typing.
+ *
+ * The `summary` view is the row's one-liner on the Plugins list; it must stay a
+ * single line of text and never render controls.
+ * @module dsh-fs-watch/client/config-view
+ */
+
+import { useState } from 'react'
+import type { CSSProperties } from 'react'
+import type { PluginConfigViewProps } from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
+import {
+  CONFIG_DEFAULTS,
+  FIELD_GROUPS,
+  INITIAL_RULE_NOTE,
+  TRACK_LIMIT_MAX,
+  TRACK_LIMIT_MIN,
+  clampLimitOnBlur,
+  limitToSlider,
+  readConfigValues,
+  setOperation,
+  sliderToLimit,
+  writeErrorText,
+} from './config-fields'
+import type { FieldKey } from './config-fields'
+
+/** Slot key: the bundle package name plus the row id its patch declares. */
+export const CONFIG_VIEW_KEY = 'dsh-fs-watch#fs-watch'
+
+/** The row's one-liner. */
+const SUMMARY_TEXT = '追踪工作区文件变动，变更时通知并锁定写入。'
+
+/** One row's error line. */
+type Errors = Partial<Record<FieldKey, string>>
+
+/**
+ * The configuration page.
+ * @param props - the seat's view selector and the Host-backed form.
+ * @returns the page, or the row's one-liner in summary mode.
+ */
+export function ConfigView(props: PluginConfigViewProps): JSX.Element {
+  if (props.view === 'summary') return <span>{SUMMARY_TEXT}</span>
+  const form = props.form
+  if (form === undefined) {
+    return <div style={noticeStyle}>配置不可用：宿主没有提供本插件的设置命名空间。</div>
+  }
+  return <ConfigViewBody form={form} />
+}
+
+/** The page body, once a form is available. */
+function ConfigViewBody({ form }: { readonly form: NonNullable<PluginConfigViewProps['form']> }): JSX.Element {
+  const values = readConfigValues(form.state.value)
+  const [errors, setErrors] = useState<Errors>({})
+  const [ruleDraft, setRuleDraft] = useState<string | undefined>(undefined)
+  const [limitDraft, setLimitDraft] = useState<string | undefined>(undefined)
+
+  /** Write one field and remember the row's failure, if any. */
+  const write = (field: FieldKey, value: unknown): void => {
+    void form.mutate([setOperation(field, value)])
+      .then((accepted: boolean) => {
+        setErrors(previous => ({ ...previous, [field]: writeErrorText(accepted) }))
+      })
+      .catch(() => {
+        setErrors(previous => ({ ...previous, [field]: writeErrorText(false) }))
+      })
+  }
+
+  /** The gray line under a name, plus a red line when the last write failed. */
+  const footnote = (field: FieldKey, description: string): JSX.Element => (
+    <div>
+      {description.length > 0 ? <div style={descriptionStyle}>{description}</div> : null}
+      {errors[field] === undefined ? null : <div style={errorStyle}>{errors[field]}</div>}
+    </div>
+  )
+
+  const ruleText = ruleDraft ?? values.initialRule
+
+  return (
+    <div style={pageStyle}>
+      {FIELD_GROUPS.map((group, index) => (
+        <section key={group.title} style={groupStyle}>
+          {index > 0 ? <div style={dividerStyle} /> : null}
+          <h3 style={groupTitleStyle}>{group.title}</h3>
+          {group.fields.map(field => {
+            // The read-tracking checkbox is drawn inside the write-tracking row.
+            if (field.key === 'autoTrackRead') return null
+            switch (field.key) {
+              case 'autoTrackWrite':
+                return (
+                  <div key={field.key} style={rowStyle}>
+                    <div style={labelColumnStyle}>
+                      <div style={labelStyle}>{field.label}</div>
+                      {footnote(field.key, field.description)}
+                      {footnote('autoTrackRead', '')}
+                    </div>
+                    <div style={controlRowStyle}>
+                      <label style={inlineControlStyle}>
+                        <input
+                          type="checkbox"
+                          checked={values.autoTrackWrite}
+                          onChange={event => { write('autoTrackWrite', event.target.checked) }}
+                        />
+                        写工具
+                      </label>
+                      <label style={inlineControlStyle}>
+                        <input
+                          type="checkbox"
+                          checked={values.autoTrackRead}
+                          onChange={event => { write('autoTrackRead', event.target.checked) }}
+                        />
+                        读工具
+                      </label>
+                    </div>
+                  </div>
+                )
+              case 'ruleMode':
+                return (
+                  <div key={field.key} style={rowStyle}>
+                    <div style={labelColumnStyle}>
+                      <div style={labelStyle}>{field.label}</div>
+                      {footnote(field.key, field.description)}
+                    </div>
+                    <div style={controlRowStyle}>
+                      {(['scan', 'filter'] as const).map(mode => (
+                        <label key={mode} style={inlineControlStyle}>
+                          <input
+                            type="radio"
+                            name="fs-watch-rule-mode"
+                            checked={values.ruleMode === mode}
+                            onChange={() => { write('ruleMode', mode) }}
+                          />
+                          {mode === 'scan' ? '扫盘' : '筛选'}
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+                )
+              case 'initialRule':
+                return (
+                  <div key={field.key} style={stackStyle}>
+                    <div style={labelColumnStyle}>
+                      <div style={labelStyle}>
+                        {field.label}
+                        <span style={noteStyle}>{INITIAL_RULE_NOTE}</span>
+                      </div>
+                      {footnote(field.key, field.description)}
+                    </div>
+                    <textarea
+                      value={ruleText}
+                      spellCheck={false}
+                      onChange={event => { setRuleDraft(event.target.value) }}
+                      onBlur={() => {
+                        const draft = ruleDraft
+                        setRuleDraft(undefined)
+                        if (draft !== undefined && draft !== values.initialRule) write('initialRule', draft)
+                      }}
+                      style={textareaStyle}
+                      aria-label={field.label}
+                    />
+                  </div>
+                )
+              case 'trackLimit':
+                return (
+                  <div key={field.key} style={stackStyle}>
+                    <div style={labelColumnStyle}>
+                      <div style={labelStyle}>{field.label}</div>
+                      {footnote(field.key, field.description)}
+                    </div>
+                    <div style={controlRowStyle}>
+                      <input
+                        type="range"
+                        min={TRACK_LIMIT_MIN}
+                        max={TRACK_LIMIT_MAX}
+                        step={1}
+                        value={limitToSlider(values.trackLimit)}
+                        onChange={(event) => {
+                          const next = sliderToLimit(Number(event.target.value))
+                          setLimitDraft(undefined)
+                          write('trackLimit', next)
+                        }}
+                        style={sliderStyle}
+                        aria-label={`${field.label}滑动条`}
+                      />
+                      <input
+                        type="number"
+                        min={TRACK_LIMIT_MIN}
+                        max={TRACK_LIMIT_MAX}
+                        step={1}
+                        value={limitDraft ?? String(values.trackLimit)}
+                        onChange={event => { setLimitDraft(event.target.value) }}
+                        onBlur={() => {
+                          const draft = limitDraft
+                          setLimitDraft(undefined)
+                          if (draft === undefined) return
+                          const next = clampLimitOnBlur(draft, values.trackLimit)
+                          if (next !== values.trackLimit) write('trackLimit', next)
+                        }}
+                        style={numberStyle}
+                        aria-label={field.label}
+                      />
+                    </div>
+                  </div>
+                )
+              default:
+                return (
+                  <div key={field.key} style={rowStyle}>
+                    <div style={labelColumnStyle}>
+                      <div style={labelStyle}>{field.label}</div>
+                      {footnote(field.key, field.description)}
+                    </div>
+                    <label style={inlineControlStyle}>
+                      <input
+                        type="checkbox"
+                        role="switch"
+                        checked={values[field.key] as boolean}
+                        onChange={event => { write(field.key, event.target.checked) }}
+                      />
+                      {values[field.key] === true ? '开' : '关'}
+                    </label>
+                  </div>
+                )
+            }
+          })}
+        </section>
+      ))}
+    </div>
+  )
+}
+
+/** Page stack. */
+const pageStyle: CSSProperties = { display: 'flex', flexDirection: 'column', gap: 12, padding: '4px 0' }
+/** One titled group. */
+const groupStyle: CSSProperties = { display: 'flex', flexDirection: 'column', gap: 10 }
+/** Hairline above a group's heading. */
+const dividerStyle: CSSProperties = { borderTop: '1px solid currentColor', opacity: 0.25, marginBottom: 4 }
+/** Group heading. */
+const groupTitleStyle: CSSProperties = { margin: 0, fontSize: 13, fontWeight: 600 }
+/** Name left, control right. */
+const rowStyle: CSSProperties = {
+  display: 'flex', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12,
+}
+/** Name above a full-width control. */
+const stackStyle: CSSProperties = { display: 'flex', flexDirection: 'column', gap: 6 }
+/** The name and its gray line. */
+const labelColumnStyle: CSSProperties = { display: 'flex', flexDirection: 'column', gap: 2, flex: '1 1 auto', minWidth: 0 }
+/** Control group, right-aligned. */
+const controlRowStyle: CSSProperties = { display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 10, flex: '0 0 auto' }
+/** One checkbox or radio with its word. */
+const inlineControlStyle: CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 12 }
+/** Row name. */
+const labelStyle: CSSProperties = { fontSize: 12, fontWeight: 500 }
+/** Gray explanation line. */
+const descriptionStyle: CSSProperties = { fontSize: 11, opacity: 0.7 }
+/** Red failure line, in place of a dialog. */
+const errorStyle: CSSProperties = { fontSize: 11, color: '#d64545' }
+/** The always-visible note beside the rule label. */
+const noteStyle: CSSProperties = { fontSize: 11, opacity: 0.7, marginLeft: 8, fontWeight: 400 }
+/** Multi-line rule editor. */
+const textareaStyle: CSSProperties = {
+  width: '100%', boxSizing: 'border-box', minHeight: 96, resize: 'vertical',
+  fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace', fontSize: 12, lineHeight: 1.5,
+  padding: 8, borderRadius: 4, border: '1px solid rgba(128, 128, 128, 0.4)', background: 'transparent', color: 'inherit',
+}
+/** Slider takes the remaining width. */
+const sliderStyle: CSSProperties = { flex: '1 1 auto', minWidth: 0 }
+/** Number box keeps the value readable without a fixed pixel width. */
+const numberStyle: CSSProperties = {
+  flex: '0 0 auto', width: '5.5em', boxSizing: 'border-box', fontSize: 12, padding: '2px 4px', borderRadius: 4,
+  border: '1px solid rgba(128, 128, 128, 0.4)', background: 'transparent', color: 'inherit',
+}
+/** Fallback line when the Host serves no form for this row. */
+const noticeStyle: CSSProperties = { fontSize: 12, opacity: 0.7 }
