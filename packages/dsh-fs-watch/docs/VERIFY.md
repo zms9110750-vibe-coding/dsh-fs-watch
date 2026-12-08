@@ -1,8 +1,31 @@
-# 验收清单（未执行）
+# 验收清单
 
-这份文档写的是**怎么人工验收**本插件。**下面所有步骤和期望都没有被执行过**：代码只通过了 `tsc`、单元测试、打包与产物导入冒烟，还没有在真实 DSH 里启动、安装或点击过任何界面。
+本文档记录两件事：**已经做过的加载验证**，以及**仍然需要人工做的界面与行为验收**。加载部分有实际命令与结果；后面的逐条验收全部未执行。
 
-验收人：用户。执行前请先确认第 0 步的构建产物是新的。
+加载验证由用户在隔离 profile `wtweb` 里用 CLI 完成，没有安装到日常 profile。
+
+## 已完成的加载验证（2026-12-09）
+
+1. 链接安装成功：
+   `dsh plugin --profile wtweb add 'file:X:/dsh_plugin/worktrees/dsh-fs-watch/feat-host-impl/packages/dsh-fs-watch'`
+   → profile 的 `dependencies` 出现 `dsh-fs-watch`，`dsh.profile.bundles` 出现 `dsh-fs-watch`。
+2. `dsh --profile wtweb --dump-config` 的组合结果里出现我们的行：
+   ```yaml
+   # == dsh-fs-watch
+   - id: fs-watch
+     name: dsh-fs-watch
+     config: {}
+   ```
+3. `dsh --profile wtweb --port 58612` 启动成功，`GET /` 返回 **HTTP 200**，说明宿主侧插件激活没有把启动搞崩。
+4. 服务端 HTML 的 `__DSH_BOOT__` 里包含我们的 client 条目：
+   `{"id":"dsh-fs-watch","url":"plugins/??dsh-fs-watch/client.js&rev=…","inject":["@deepseek-ai/dsh-client-ui-sidebar-right","@deepseek-ai/dsh-client-ui-plugin-manager","@deepseek-ai/dsh-api-…"]}`
+5. `GET /plugins/??dsh-fs-watch/client.js` 返回 **HTTP 200 / 29239 字节**，内容以
+   `window.__ModuleLoader__.load({ id: "dsh-fs-watch", factory(require) {…})`
+   开头——产物格式与 `dsh.client.inject` 的声明都被宿主接受了。
+
+**仍然未经人工观察**：插件行与图标的渲染、配置页三组八行的版式与交互、右侧栏「追踪规则」tab 的样式、注入到对话里的实际观感、写锁被拒时的实际呈现、持久化的重启恢复。
+
+一句话：**能加载、能注册、产物能被服务**已验证；**看得见的界面与行为**未验证。
 
 ---
 
