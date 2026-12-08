@@ -31,7 +31,10 @@ import {
 } from './config-fields'
 import type { FieldKey } from './config-fields'
 
-/** Slot key: the bundle package name plus the row id its patch declares. */
+/** Candidate slot keys under test, in the order the probe lists them. */
+export const CONFIG_VIEW_KEYS: readonly string[] = ['fs-watch', 'dsh-fs-watch', 'dsh-fs-watch#fs-watch']
+
+/** Default key: the bundle package name plus the row id its patch declares. */
 export const CONFIG_VIEW_KEY = 'dsh-fs-watch#fs-watch'
 
 /** The row's one-liner. */
@@ -41,17 +44,37 @@ const SUMMARY_TEXT = '追踪工作区文件变动，变更时通知并锁定写�
 type Errors = Partial<Record<FieldKey, string>>
 
 /**
+ * Props this seat receives, plus the probe key.
+ *
+ * `viaKey` exists only for the ongoing key probe: the same component is
+ * registered under several `plugins.row.config` keys, and the rendering one names
+ * itself so the page says which key the Plugins page actually dispatched.
+ */
+export type ConfigViewProps = PluginConfigViewProps & { readonly viaKey?: string }
+
+/**
  * The configuration page.
- * @param props - the seat's view selector and the Host-backed form.
+ * @param props - the seat's view selector, the Host-backed form, and the probe key.
  * @returns the page, or the row's one-liner in summary mode.
  */
-export function ConfigView(props: PluginConfigViewProps): JSX.Element {
+export function ConfigView(props: ConfigViewProps): JSX.Element {
   if (props.view === 'summary') return <span>{SUMMARY_TEXT}</span>
+  const marker = <div style={probeStyle} data-fs-watch-key={props.viaKey ?? 'unknown'}>key: {props.viaKey ?? 'unknown'}</div>
   const form = props.form
   if (form === undefined) {
-    return <div style={noticeStyle}>配置不可用：宿主没有提供本插件的设置命名空间。</div>
+    return (
+      <div>
+        {marker}
+        <div style={noticeStyle}>配置不可用：宿主没有提供本插件的设置命名空间。</div>
+      </div>
+    )
   }
-  return <ConfigViewBody form={form} />
+  return (
+    <div>
+      {marker}
+      <ConfigViewBody form={form} />
+    </div>
+  )
 }
 
 /** The page body, once a form is available. */
@@ -275,5 +298,7 @@ const numberStyle: CSSProperties = {
   flex: '0 0 auto', width: '5.5em', boxSizing: 'border-box', fontSize: 12, padding: '2px 4px', borderRadius: 4,
   border: '1px solid rgba(128, 128, 128, 0.4)', background: 'transparent', color: 'inherit',
 }
+/** Probe marker: which registration key the page dispatched. */
+const probeStyle: CSSProperties = { fontSize: 11, opacity: 0.7, fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace' }
 /** Fallback line when the Host serves no form for this row. */
 const noticeStyle: CSSProperties = { fontSize: 12, opacity: 0.7 }

@@ -22,7 +22,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import type {} from '@deepseek-ai/dsh-client-ui-slots'
 import { CONTRIBUTION, RULE_REMOTE_NAMESPACE } from './contribution'
-import { CONFIG_VIEW_KEY, ConfigView } from './config-view'
+import { CONFIG_VIEW_KEYS, ConfigView } from './config-view'
 import type { RuleRemoteFace } from './remote-face'
 import { RULE_PANEL_ID, RulePanel, RuleTitle } from './rule-panel'
 
@@ -98,11 +98,14 @@ export function apply(ctx: ClientContext): void {
     RuleTitle,
   )), 'fs-watch: rule tab title')
 
-  // The plugin detail page's configuration seat. The page supplies the Host-backed
-  // form as owner props; the key is the bundle package name plus the row id the
-  // patch declares, which is how the Plugins page finds this contribution.
-  ctx.effect(() => ctx.slots.inject('plugins.row.config', () => ctx.slots.register(
-    { name: 'plugins.row.config', key: CONFIG_VIEW_KEY },
-    ConfigView,
-  )), 'fs-watch: configuration page')
+  // The plugin detail page's configuration seat, registered under three candidate
+  // keys at once: the page dispatches by entry key, and only the matching
+  // registration renders, naming itself through `viaKey` so the live page shows
+  // which key was hit. Remove the two misses once that is known.
+  for (const key of CONFIG_VIEW_KEYS) {
+    ctx.effect(() => ctx.slots.inject('plugins.row.config', () => ctx.slots.register(
+      { name: 'plugins.row.config', key, inject: () => ({ viaKey: key }) },
+      ConfigView,
+    )), `fs-watch: configuration page (${key})`)
+  }
 }
