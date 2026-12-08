@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="380" height="600" viewBox="0 0 380 600" font-family="-apple-system, 'Segoe UI', 'Microsoft YaHei', sans-serif">
+  <rect width="380" height="600" fill="#ffffff"/>
+  <text x="16" y="30" font-size="13" font-weight="600" fill="#111827">追踪规则</text>
+
+  <!-- editor -->
+  <rect x="12" y="46" width="356" height="336" rx="6" fill="#f9fafb" stroke="#e5e7eb"/>
+  <text x="22" y="70" font-size="10" fill="#9ca3af" font-family="ui-monospace, Consolas, monospace">1</text>
+  <text x="44" y="70" font-size="12" fill="#111827" font-family="ui-monospace, Consolas, monospace">**</text>
+  <text x="22" y="92" font-size="10" fill="#9ca3af" font-family="ui-monospace, Consolas, monospace">2</text>
+  <text x="44" y="92" font-size="12" fill="#111827" font-family="ui-monospace, Consolas, monospace">!*.tmp</text>
+  <text x="22" y="114" font-size="10" fill="#9ca3af" font-family="ui-monospace, Consolas, monospace">3</text>
+  <text x="44" y="114" font-size="12" fill="#111827" font-family="ui-monospace, Consolas, monospace">!*.temp</text>
+  <text x="22" y="136" font-size="10" fill="#9ca3af" font-family="ui-monospace, Consolas, monospace">4</text>
+  <text x="44" y="136" font-size="12" fill="#111827" font-family="ui-monospace, Consolas, monospace">!.*/**</text>
+  <line x1="24" y1="150" x2="120" y2="150" stroke="#2563eb" stroke-width="1.5"/>
+
+  <!-- syntax cheat sheet -->
+  <text x="16" y="406" font-size="10" font-weight="600" fill="#6b7280">语法速查</text>
+  <line x1="12" y1="414" x2="368" y2="414" stroke="#e5e7eb"/>
+
+  <text x="20" y="436" font-size="11" fill="#111827" font-family="ui-monospace, Consolas, monospace">**</text>
+  <text x="96" y="436" font-size="11" fill="#374151">匹配任意层级</text>
+
+  <text x="20" y="458" font-size="11" fill="#111827" font-family="ui-monospace, Consolas, monospace">!</text>
+  <text x="96" y="458" font-size="11" fill="#374151">排除；越靠后越优先</text>
+
+  <text x="20" y="480" font-size="11" fill="#111827" font-family="ui-monospace, Consolas, monospace">/</text>
+  <text x="96" y="480" font-size="11" fill="#374151">只匹配目录</text>
+
+  <!-- status bar normal -->
+  <line x1="12" y1="500" x2="368" y2="500" stroke="#e5e7eb"/>
+  <text x="16" y="520" font-size="10" fill="#9ca3af">已保存 12:04 · 保存后下一回合生效</text>
+
+  <!-- status bar muted sketch -->
+  <text x="16" y="548" font-size="10" fill="#9ca3af">静默时的状态行：</text>
+  <rect x="12" y="556" width="356" height="32" rx="6" fill="#fef2f2" stroke="#fecaca"/>
+  <text x="22" y="576" font-size="10" fill="#991b1b">已静默：规则末尾被追加了 !**</text>
+  <rect x="258" y="562" width="100" height="20" rx="5" fill="#dc2626"/>
+  <text x="308" y="576" font-size="10" fill="#ffffff" text-anchor="middle">删掉并恢复</text>
+</svg>

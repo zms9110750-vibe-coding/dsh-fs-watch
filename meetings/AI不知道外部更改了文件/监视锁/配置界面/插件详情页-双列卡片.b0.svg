@@ -1,0 +1,78 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="470" viewBox="0 0 760 470" font-family="-apple-system, 'Segoe UI', 'Microsoft YaHei', sans-serif">
+  <rect width="760" height="470" fill="#ffffff"/>
+  <text x="24" y="38" font-size="19" font-weight="600" fill="#111827">文件监听</text>
+  <text x="24" y="58" font-size="11" fill="#6b7280">候选 b：双列卡片 · 说明默认收起，点 ? 展开</text>
+
+  <!-- left card -->
+  <rect x="24" y="76" width="344" height="368" rx="8" fill="#ffffff" stroke="#e5e7eb"/>
+  <text x="40" y="100" font-size="12" font-weight="600" fill="#374151">追踪范围</text>
+
+  <text x="40" y="128" font-size="12" fill="#111827">触发自动追踪的工具</text>
+  <circle cx="196" cy="124" r="7" fill="none" stroke="#9ca3af"/>
+  <text x="196" y="128" font-size="9" fill="#6b7280" text-anchor="middle">?</text>
+  <rect x="240" y="118" width="13" height="13" rx="3" fill="#2563eb"/>
+  <text x="258" y="129" font-size="11" fill="#111827">写</text>
+  <rect x="290" y="118" width="13" height="13" rx="3" fill="#ffffff" stroke="#9ca3af"/>
+  <text x="308" y="129" font-size="11" fill="#111827">读</text>
+
+  <text x="40" y="164" font-size="12" fill="#111827">规则模式</text>
+  <circle cx="196" cy="160" r="7" fill="none" stroke="#9ca3af"/>
+  <text x="196" y="164" font-size="9" fill="#6b7280" text-anchor="middle">?</text>
+  <circle cx="244" cy="160" r="5" fill="#2563eb"/>
+  <text x="256" y="164" font-size="11" fill="#111827">扫盘</text>
+  <circle cx="296" cy="160" r="5" fill="#ffffff" stroke="#9ca3af"/>
+  <text x="308" y="164" font-size="11" fill="#111827">筛选</text>
+
+  <text x="40" y="200" font-size="12" fill="#111827">初始规则</text>
+  <text x="300" y="200" font-size="10" fill="#9ca3af">只影响新会话</text>
+  <rect x="40" y="210" width="312" height="90" rx="6" fill="#f9fafb" stroke="#e5e7eb"/>
+  <text x="52" y="230" font-size="11" fill="#111827" font-family="ui-monospace, Consolas, monospace">**</text>
+  <text x="52" y="248" font-size="11" fill="#111827" font-family="ui-monospace, Consolas, monospace">!*.tmp</text>
+  <text x="52" y="266" font-size="11" fill="#111827" font-family="ui-monospace, Consolas, monospace">!*.temp</text>
+  <text x="52" y="284" font-size="11" fill="#111827" font-family="ui-monospace, Consolas, monospace">!.*/**</text>
+
+  <text x="40" y="334" font-size="12" fill="#111827">用户编辑规则</text>
+  <circle cx="196" cy="330" r="7" fill="none" stroke="#9ca3af"/>
+  <text x="196" y="334" font-size="9" fill="#6b7280" text-anchor="middle">?</text>
+  <rect x="296" y="322" width="32" height="17" rx="8" fill="#2563eb"/>
+  <circle cx="320" cy="330" r="6.5" fill="#ffffff"/>
+
+  <!-- right top card -->
+  <rect x="392" y="76" width="344" height="252" rx="8" fill="#ffffff" stroke="#e5e7eb"/>
+  <text x="408" y="100" font-size="12" font-weight="600" fill="#374151">通知与锁定</text>
+
+  <text x="408" y="130" font-size="12" fill="#111827">变更通知</text>
+  <circle cx="560" cy="126" r="7" fill="#eff6ff" stroke="#2563eb"/>
+  <text x="560" y="130" font-size="9" fill="#2563eb" text-anchor="middle">?</text>
+  <rect x="664" y="118" width="32" height="17" rx="8" fill="#2563eb"/>
+  <circle cx="688" cy="126" r="6.5" fill="#ffffff"/>
+  <rect x="408" y="140" width="312" height="20" rx="4" fill="#eff6ff"/>
+  <text x="416" y="154" font-size="10" fill="#2563eb">关掉只省 token，写入锁定仍然生效。</text>
+
+  <text x="408" y="186" font-size="12" fill="#111827">写入锁定</text>
+  <circle cx="560" cy="182" r="7" fill="none" stroke="#9ca3af"/>
+  <text x="560" y="186" font-size="9" fill="#6b7280" text-anchor="middle">?</text>
+  <rect x="664" y="174" width="32" height="17" rx="8" fill="#2563eb"/>
+  <circle cx="688" cy="182" r="6.5" fill="#ffffff"/>
+
+  <text x="408" y="226" font-size="12" fill="#111827">追踪上限</text>
+  <circle cx="560" cy="222" r="7" fill="none" stroke="#9ca3af"/>
+  <text x="560" y="226" font-size="9" fill="#6b7280" text-anchor="middle">?</text>
+  <line x1="408" y1="254" x2="600" y2="254" stroke="#e5e7eb" stroke-width="4" stroke-linecap="round"/>
+  <line x1="408" y1="254" x2="480" y2="254" stroke="#2563eb" stroke-width="4" stroke-linecap="round"/>
+  <circle cx="480" cy="254" r="6.5" fill="#2563eb"/>
+  <rect x="616" y="242" width="80" height="24" rx="5" fill="#ffffff" stroke="#d1d5db"/>
+  <text x="628" y="259" font-size="12" fill="#111827" font-family="ui-monospace, Consolas, monospace">1024</text>
+  <text x="408" y="288" font-size="10" fill="#6b7280">16–4096 · 超过会清空追踪并屏蔽规则</text>
+  <text x="408" y="308" font-size="10" fill="#9ca3af">当前命中 <tspan font-family="ui-monospace, Consolas, monospace" fill="#111827">128</tspan> 个文件</text>
+
+  <!-- right bottom card -->
+  <rect x="392" y="344" width="344" height="100" rx="8" fill="#ffffff" stroke="#e5e7eb"/>
+  <text x="408" y="368" font-size="12" font-weight="600" fill="#374151">存储</text>
+  <text x="408" y="396" font-size="12" fill="#111827">状态持久化</text>
+  <circle cx="560" cy="392" r="7" fill="none" stroke="#9ca3af"/>
+  <text x="560" y="396" font-size="9" fill="#6b7280" text-anchor="middle">?</text>
+  <rect x="664" y="384" width="32" height="17" rx="8" fill="#d1d5db"/>
+  <circle cx="672" cy="392" r="6.5" fill="#ffffff"/>
+  <text x="408" y="424" font-size="10" fill="#6b7280">会频繁擦写磁盘；关闭则重启后丢失追踪数据。</text>
+</svg>

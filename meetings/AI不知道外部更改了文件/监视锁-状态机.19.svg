@@ -1,0 +1,94 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="780" viewBox="0 0 1200 780" font-family="'Noto Sans SC','Microsoft YaHei',sans-serif">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#37474f"/>
+    </marker>
+    <marker id="arrowDashed" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#8d6e63"/>
+    </marker>
+  </defs>
+
+  <rect x="0" y="0" width="1200" height="780" fill="#ffffff"/>
+  <rect x="12" y="12" width="1176" height="756" fill="none" stroke="#cfd8dc" stroke-width="2" rx="10"/>
+
+  <text x="40" y="58" font-size="26" fill="#263238" font-weight="700">监视锁 · 单个路径的状态机</text>
+  <text x="40" y="88" font-size="15" fill="#546e7a">扫描与快照更新常驻运行；「通知变化」和「锁」只决定各自那一步做不做。</text>
+
+  <!-- states -->
+  <g>
+    <rect x="70" y="180" width="240" height="120" rx="14" fill="#eceff1" stroke="#78909c" stroke-width="2"/>
+    <text x="190" y="222" font-size="20" fill="#263238" text-anchor="middle" font-weight="700">未监视</text>
+    <text x="190" y="252" font-size="14" fill="#546e7a" text-anchor="middle">不在名单里</text>
+    <text x="190" y="274" font-size="14" fill="#546e7a" text-anchor="middle">没有快照，没有未读</text>
+  </g>
+
+  <g>
+    <rect x="430" y="180" width="300" height="120" rx="14" fill="#e8f5e9" stroke="#43a047" stroke-width="2"/>
+    <text x="580" y="222" font-size="20" fill="#1b5e20" text-anchor="middle" font-weight="700">同步</text>
+    <text x="580" y="252" font-size="14" fill="#2e7d32" text-anchor="middle">快照 = 实际属性</text>
+    <text x="580" y="274" font-size="14" fill="#2e7d32" text-anchor="middle">未读 = 否</text>
+  </g>
+
+  <g>
+    <rect x="850" y="180" width="280" height="120" rx="14" fill="#fff3e0" stroke="#ef6c00" stroke-width="2"/>
+    <text x="990" y="222" font-size="20" fill="#e65100" text-anchor="middle" font-weight="700">已变化</text>
+    <text x="990" y="252" font-size="14" fill="#bf360c" text-anchor="middle">快照已更新到新属性</text>
+    <text x="990" y="274" font-size="14" fill="#bf360c" text-anchor="middle">未读 = 是</text>
+  </g>
+
+  <!-- S1 -> S2 -->
+  <line x1="310" y1="225" x2="424" y2="225" stroke="#37474f" stroke-width="2" marker-end="url(#arrow)"/>
+  <text x="367" y="212" font-size="14" fill="#37474f" text-anchor="middle">登记</text>
+  <text x="367" y="200" font-size="12" fill="#78909c" text-anchor="middle">自动追踪 / 工作区 / tool</text>
+
+  <!-- S2 -> S1 -->
+  <line x1="430" y1="275" x2="316" y2="275" stroke="#37474f" stroke-width="2" marker-end="url(#arrow)"/>
+  <text x="373" y="298" font-size="14" fill="#37474f" text-anchor="middle">撤销监视</text>
+
+  <!-- S2 -> S3 -->
+  <line x1="730" y1="225" x2="844" y2="225" stroke="#37474f" stroke-width="2" marker-end="url(#arrow)"/>
+  <text x="787" y="212" font-size="14" fill="#37474f" text-anchor="middle">扫描发现变化</text>
+  <text x="787" y="200" font-size="12" fill="#78909c" text-anchor="middle">mtime 或 size 不同</text>
+
+  <!-- S3 -> S2 -->
+  <line x1="850" y1="275" x2="736" y2="275" stroke="#37474f" stroke-width="2" marker-end="url(#arrow)"/>
+  <text x="793" y="298" font-size="14" fill="#37474f" text-anchor="middle">读成功 ／ 写成功</text>
+
+  <!-- S3 -> S1 -->
+  <path d="M 990 180 L 990 128 L 190 128 L 190 174" fill="none" stroke="#37474f" stroke-width="2" marker-end="url(#arrow)"/>
+  <text x="590" y="118" font-size="14" fill="#37474f" text-anchor="middle">目标消失（条目被移除）／ 显式撤销</text>
+
+  <!-- self loop on S3 -->
+  <path d="M 1130 235 C 1178 250, 1178 290, 1130 300" fill="none" stroke="#8d6e63" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#arrowDashed)"/>
+  <text x="1152" y="205" font-size="12" fill="#8d6e63" text-anchor="middle">写请求被拒</text>
+  <text x="1152" y="190" font-size="12" fill="#8d6e63" text-anchor="middle">（停在已变化）</text>
+
+  <!-- annotation: notification switch -->
+  <rect x="430" y="330" width="700" height="92" rx="10" fill="#fafafa" stroke="#b0bec5" stroke-width="1.5"/>
+  <text x="452" y="358" font-size="15" fill="#263238" font-weight="700">同一步里，两个开关各管一件事</text>
+  <text x="452" y="382" font-size="14" fill="#455a64">· 扫描发现变化 → 状态从「同步」走到「已变化」，并把该路径记为未读。这一步永远发生，两个开关都不影响。</text>
+  <text x="452" y="404" font-size="14" fill="#455a64">· 「通知变化」开 → 这一轮注入一条清单；关 → 不注入，省 token。状态照样走，未读照样置位。</text>
+
+  <!-- session level -->
+  <rect x="70" y="450" width="500" height="150" rx="10" fill="#e3f2fd" stroke="#1e88e5" stroke-width="1.5"/>
+  <text x="92" y="480" font-size="15" fill="#0d47a1" font-weight="700">会话级：不在上面的状态机里</text>
+  <text x="92" y="506" font-size="14" fill="#1565c0">正常：按上面的状态机逐个路径走。</text>
+  <text x="92" y="530" font-size="14" fill="#1565c0">超限：扫描数超过「会话内监听上限」时，</text>
+  <text x="92" y="552" font-size="14" fill="#1565c0">这一轮不注入，只发一条错误说明；</text>
+  <text x="92" y="574" font-size="14" fill="#1565c0">未读集合照旧维护。</text>
+
+  <!-- switch legend -->
+  <rect x="600" y="450" width="530" height="150" rx="10" fill="#fafafa" stroke="#b0bec5" stroke-width="1.5"/>
+  <text x="622" y="480" font-size="15" fill="#263238" font-weight="700">配置里真正影响这张图的开关</text>
+  <text x="622" y="506" font-size="14" fill="#455a64">通知变化 —— 只决定「已变化」时注不注入</text>
+  <text x="622" y="530" font-size="14" fill="#455a64">锁 —— 只决定「未读」时写请求放不放行</text>
+  <text x="622" y="554" font-size="14" fill="#455a64">自动追踪 / 自动监听工作区 —— 只决定「未监视 → 同步」怎么进入</text>
+  <text x="622" y="578" font-size="14" fill="#455a64">上限 —— 只决定会话级是否掉进「超限」</text>
+
+  <!-- footnotes -->
+  <text x="70" y="640" font-size="14" fill="#37474f" font-weight="700">几条容易被误读的规则</text>
+  <text x="70" y="666" font-size="14" fill="#546e7a">· 写成功之后，快照更新到写后状态、未读清掉——所以自己刚写的文件不会走成「已变化」。</text>
+  <text x="70" y="690" font-size="14" fill="#546e7a">· 读成功只清未读，不改快照里的 mtime/size（文件没被读过这一事实不改变文件本身）。</text>
+  <text x="70" y="714" font-size="14" fill="#546e7a">· 「已变化」不是一个需要人处理的状态，它是「这个路径欠一次读」的记号。</text>
+  <text x="70" y="738" font-size="14" fill="#546e7a">· 检查关掉时，写请求照样会被拦——只是没人提前告诉过你。</text>
+</svg>

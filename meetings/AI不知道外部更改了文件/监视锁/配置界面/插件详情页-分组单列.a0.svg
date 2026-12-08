@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="660" viewBox="0 0 720 660" font-family="-apple-system, 'Segoe UI', 'Microsoft YaHei', sans-serif">
+  <rect width="720" height="660" fill="#ffffff"/>
+  <text x="28" y="42" font-size="20" font-weight="600" fill="#111827">文件监听</text>
+  <text x="28" y="66" font-size="12" fill="#6b7280">插件详情页 · 候选 a：分组单列</text>
+
+  <!-- group 1 -->
+  <text x="28" y="104" font-size="12" font-weight="600" fill="#374151">追踪范围</text>
+  <line x1="28" y1="114" x2="692" y2="114" stroke="#e5e7eb"/>
+
+  <text x="28" y="140" font-size="13" fill="#111827">触发自动追踪的工具</text>
+  <rect x="520" y="128" width="14" height="14" rx="3" fill="#2563eb"/>
+  <text x="540" y="140" font-size="12" fill="#111827">写工具</text>
+  <rect x="600" y="128" width="14" height="14" rx="3" fill="#ffffff" stroke="#9ca3af"/>
+  <text x="620" y="140" font-size="12" fill="#111827">读工具</text>
+  <text x="28" y="158" font-size="11" fill="#6b7280">这些工具在调用时，会自动把目标文件纳入追踪。无法追踪命令行读写。</text>
+
+  <text x="28" y="192" font-size="13" fill="#111827">规则模式</text>
+  <circle cx="532" cy="188" r="6" fill="#2563eb"/>
+  <text x="546" y="192" font-size="12" fill="#111827">扫盘</text>
+  <circle cx="600" cy="188" r="6" fill="#ffffff" stroke="#9ca3af"/>
+  <text x="614" y="192" font-size="12" fill="#111827">筛选</text>
+  <text x="28" y="210" font-size="11" fill="#6b7280">扫盘：工具改规则时和每个请求回合都扫描工作区。筛选：只过滤碰过的文件。</text>
+
+  <text x="28" y="244" font-size="13" fill="#111827">初始规则</text>
+  <text x="600" y="244" font-size="11" fill="#9ca3af">只影响新会话</text>
+  <rect x="28" y="254" width="664" height="76" rx="6" fill="#f9fafb" stroke="#e5e7eb"/>
+  <text x="40" y="274" font-size="12" fill="#111827" font-family="ui-monospace, Consolas, monospace">**</text>
+  <text x="40" y="292" font-size="12" fill="#111827" font-family="ui-monospace, Consolas, monospace">!*.tmp</text>
+  <text x="40" y="310" font-size="12" fill="#111827" font-family="ui-monospace, Consolas, monospace">!*.temp</text>
+  <text x="40" y="328" font-size="12" fill="#111827" font-family="ui-monospace, Consolas, monospace">!.*/**</text>
+  <text x="28" y="346" font-size="11" fill="#6b7280">新建会话时复制给它的追踪规则；不影响已经存在的会话。</text>
+
+  <text x="28" y="380" font-size="13" fill="#111827">用户编辑规则</text>
+  <rect x="636" y="368" width="34" height="18" rx="9" fill="#2563eb"/>
+  <circle cx="661" cy="377" r="7" fill="#ffffff"/>
+  <text x="28" y="398" font-size="11" fill="#6b7280">在工作区注册一个面板，可以编辑规则。此处编辑不会因为改写规则而立刻重新追踪。</text>
+
+  <!-- group 2 -->
+  <text x="28" y="440" font-size="12" font-weight="600" fill="#374151">通知与锁定</text>
+  <line x1="28" y1="450" x2="692" y2="450" stroke="#e5e7eb"/>
+
+  <text x="28" y="476" font-size="13" fill="#111827">变更通知</text>
+  <rect x="636" y="464" width="34" height="18" rx="9" fill="#2563eb"/>
+  <circle cx="661" cy="473" r="7" fill="#ffffff"/>
+  <text x="28" y="494" font-size="11" fill="#6b7280">发起请求时注入上下文。关掉只省 token，写入锁定仍然生效。</text>
+
+  <text x="28" y="524" font-size="13" fill="#111827">写入锁定</text>
+  <rect x="636" y="512" width="34" height="18" rx="9" fill="#2563eb"/>
+  <circle cx="661" cy="521" r="7" fill="#ffffff"/>
+  <text x="28" y="542" font-size="11" fill="#6b7280">追踪的文件变化后拦截写工具。必须先读过才能写。无法拦截命令行写。</text>
+
+  <text x="28" y="572" font-size="13" fill="#111827">追踪上限</text>
+  <line x1="470" y1="568" x2="590" y2="568" stroke="#e5e7eb" stroke-width="4" stroke-linecap="round"/>
+  <line x1="470" y1="568" x2="520" y2="568" stroke="#2563eb" stroke-width="4" stroke-linecap="round"/>
+  <circle cx="520" cy="568" r="7" fill="#2563eb"/>
+  <rect x="600" y="556" width="70" height="24" rx="5" fill="#ffffff" stroke="#d1d5db"/>
+  <text x="612" y="573" font-size="12" fill="#111827" font-family="ui-monospace, Consolas, monospace">1024</text>
+  <text x="28" y="590" font-size="11" fill="#6b7280">本会话最多追踪多少个文件（16–4096）。超过上限会清空所有追踪并屏蔽规则。</text>
+
+  <!-- group 3 -->
+  <text x="28" y="622" font-size="12" font-weight="600" fill="#374151">存储</text>
+  <line x1="28" y1="632" x2="692" y2="632" stroke="#e5e7eb"/>
+  <text x="28" y="654" font-size="13" fill="#111827">状态持久化</text>
+  <rect x="636" y="642" width="34" height="18" rx="9" fill="#d1d5db"/>
+  <circle cx="645" cy="651" r="7" fill="#ffffff"/>
+  <text x="200" y="654" font-size="11" fill="#6b7280">会频繁擦写磁盘；关闭则重启后丢失追踪数据。</text>
+</svg>
