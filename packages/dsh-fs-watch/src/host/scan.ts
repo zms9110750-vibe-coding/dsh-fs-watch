@@ -70,7 +70,15 @@ export async function runScan(input: ScanInput): Promise<ScanResult> {
   // Capture comparability before the baseline is rewritten.
   const comparing = input.baseline.shouldCompare(ruleHash)
   const addedPaths = comparing ? new Set(input.baseline.diffAdded(current)) : new Set<string>()
-  input.baseline.update(current)
+  if (comparing) {
+    // Same rules: only the hit set moves; the fingerprint stays.
+    input.baseline.update(current)
+  } else {
+    // First round, or the rules changed: rebuild silently by adopting this
+    // round as the baseline, fingerprint included. Without the fingerprint the
+    // next round would rebuild forever and never report anything.
+    input.baseline.reset(current, ruleHash)
+  }
 
   const trackedAfter = new Map(input.tracked)
   const events: PendingEvent[] = []

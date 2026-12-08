@@ -5,14 +5,15 @@
  * model-facing tool, the two skill entries, the per-agent system-prompt section,
  * and the per-turn scan (facts from `node:fs`, state per main session).
  *
- * Not wired yet, each waiting on its own batch: change injection, the write lock,
- * the mute flow, and state persistence.
+ * Change injection, the mute flow, and the write lock are wired here; state
+ * persistence is the remaining batch.
  * @module dsh-fs-watch
  */
 
 import type { Context } from '@deepseek-ai/cordis'
 import type { Config as PluginConfig } from './config'
 import { RULE_MODE_SCAN } from './config'
+import { registerWriteLock } from './host/lock'
 import { NodeFileProbe } from './host/node-probe'
 import { readRuleText, writeRuleText } from './host/rule-file'
 import { RuleRemote } from './host/rule-remote'
@@ -85,8 +86,16 @@ export function apply(ctx: Context, config: PluginConfig): void {
     sessions,
     driver,
     readRules: sessionId => readRuleText(sessionId, config.initialRule.get()),
+    writeRules: (sessionId, rules) => writeRuleText(sessionId, rules),
     cap: () => clampTrackLimit(config.trackLimit.get()),
+    notifyChanges: () => config.notifyChanges.get(),
     enabled: () => config.ruleMode.get() === RULE_MODE_SCAN,
     log: { debug: message => { ctx.logger.debug(message) } },
   }), 'fs-watch per-turn scan')
+
+  ctx.effect(() => registerWriteLock(ctx, {
+    sessions,
+    enabled: () => config.writeLock.get(),
+    log: { debug: message => { ctx.logger.debug(message) } },
+  }), 'fs-watch write lock')
 }

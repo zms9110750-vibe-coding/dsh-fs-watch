@@ -1,5 +1,5 @@
 /**
- * The per-turn scan trigger.
+ * The per-turn scan trigger, plus what happens with what it found.
  *
  * Why `agent/turn-stopping` rather than `agent/pre-step`: the two fire at
  * different granularities. `agent/pre-step` is a per-STEP waterfall that runs
@@ -12,20 +12,31 @@
  * the model last looked" becomes meaningful. (`dsh-agent/src/runtime-types.ts:339-351`
  * for pre-step, `:401-418` for turn-stopping.)
  *
- * Consequence of the choice: the scan runs *before* the turn actually closes, and
- * the listener is awaited, so filesystem work here is on the turn's critical path.
- * A listener that objects by steering re-opens the turn, and this hook then fires
- * again at the next closing attempt — "once per turn" means once per closing
- * attempt, which is the correct reading for a scan that must not be skipped.
+ * Older report: `pre-step` also runs after the inbox claim
+ * (`dsh-agent-loop/src/agent.ts:293`) and after `systemPrompt.assemble()`
+ * (`:300`), so a notice produced there would wait for the next step.
  *
- * This batch only scans. Reporting the events and running the mute flow are the
- * next batch's work, and the TODO below marks where they attach.
+ * The listener is awaited and sits on the turn-closing path; a turn kept open by
+ * steering fires it again at the next closing attempt.
+ *
+ * Two outcomes, in the design's fixed order:
+ * - overflow → append the mute rule to the rule file, then clear both sets, then
+ *   inject the explanation. Writing the rules first is what stops the next round
+ *   from overflowing again; a failed write abandons the mute entirely so the
+ *   state stays consistent with the rules on disk.
+ * - ordinary changes → render and inject, unless notifications are off, in which
+ *   case the state updates still happened and nothing is said.
  * @module dsh-fs-watch/host/turn-scan
  */
 
 import type { Context } from '@deepseek-ai/cordis'
+import type { Agent } from '@deepseek-ai/dsh-agent'
+import { renderInjection } from '../shared/injection'
+import { renderOverLimitMessage } from '../shared/messages'
+import { withMuteRule } from '../shared/mute'
+import { fsWatchMessage } from './message-source'
 import type { ScanDriver } from './scan-driver'
-import type { SessionStates } from './sessions'
+import type { SessionState, SessionStates } from './sessions'
 
 /** Where the hook reports scan problems and skipped work. */
 export interface TurnScanLog {
@@ -47,12 +58,65 @@ export interface TurnScanOptions {
    * @param sessionId - owning session id.
    */
   readonly readRules: (sessionId: string) => Promise<string>
+  /**
+   * Replace the session's rule text.
+   * @param sessionId - owning session id.
+   * @param rules - complete new rule text.
+   */
+  readonly writeRules: (sessionId: string, rules: string) => Promise<void>
   /** Normalized tracking cap, read fresh on every round. */
   readonly cap: () => number
+  /** Whether change notifications are on. */
+  readonly notifyChanges: () => boolean
   /** Whether scanning is the active rule mode right now. */
   readonly enabled: () => boolean
   /** Log sink. */
   readonly log: TurnScanLog
+}
+
+/**
+ * Deliver one notice to the agent.
+ *
+ * The injection is the harness's own inbox path, so it lands in the transcript
+ * like any other injected context and never wakes the driver.
+ * @param agent - the agent whose turn just closed.
+ * @param text - the complete notice.
+ */
+function injectNotice(agent: Agent, text: string): void {
+  agent.inject(fsWatchMessage(text))
+}
+
+/**
+ * Run the mute flow: rules first, then state, then the notice.
+ * @param agent - the agent that overflowed.
+ * @param sessionId - its session id.
+ * @param cap - the cap that was crossed.
+ * @param state - the session state to clear.
+ * @param options - rule access and logging.
+ */
+async function mute(
+  agent: Agent,
+  sessionId: string,
+  cap: number,
+  state: SessionState,
+  options: TurnScanOptions,
+): Promise<void> {
+  const current = await options.readRules(sessionId)
+  try {
+    await options.writeRules(sessionId, withMuteRule(current))
+  } catch (error: unknown) {
+    // Without the mute rule on disk, clearing the sets would just refill them on
+    // the next round, so the whole flow is abandoned.
+    options.log.debug(`fs-watch: cannot write the mute rule for "${sessionId}": ${String(error)}`)
+    return
+  }
+  state.tracked.clear()
+  state.unread.clear()
+  try {
+    injectNotice(agent, renderOverLimitMessage(cap))
+  } catch (error: unknown) {
+    options.log.debug(`fs-watch: cannot inject the over-limit notice for "${sessionId}": ${String(error)}`)
+  }
 }
 
 /**
@@ -66,20 +130,28 @@ export function registerTurnScan(ctx: Context, options: TurnScanOptions): () => 
     if (!options.enabled()) return
     const state = options.sessions.ensure(agent)
     if (state === undefined) return
+    const sessionId = String(agent.id)
     try {
-      const rules = await options.readRules(String(agent.id))
-      const outcome = await options.driver.runOnce(state, rules, options.cap())
+      const rules = await options.readRules(sessionId)
+      const cap = options.cap()
+      const outcome = await options.driver.runOnce(state, rules, cap)
+
       if (outcome.overflow) {
-        // TODO(next batch): append the mute rule, clear both sets, inject the notice.
-        options.log.debug(`fs-watch: session "${String(agent.id)}" overflowed at cap ${options.cap()}`)
+        await mute(agent, sessionId, cap, state, options)
+        return
       }
-      if (outcome.events.length > 0) {
-        // TODO(next batch): render via renderInjection and inject.
-        options.log.debug(`fs-watch: session "${String(agent.id)}" scanned ${outcome.events.length} change(s)`)
-      }
+      if (outcome.events.length === 0) return
+      if (!options.notifyChanges()) return
+
+      // `removed` paths are already out of `tracked`, so they carry no time.
+      const mtimes = new Map<string, number | undefined>()
+      for (const event of outcome.events) mtimes.set(event.path, state.tracked.get(event.path)?.mtime)
+      const text = renderInjection(outcome.events, { workspaceRoot: state.root, mtimes })
+      if (text === null) return
+      injectNotice(agent, text)
     } catch (error: unknown) {
-      // A scan failure must never become a turn failure.
-      options.log.debug(`fs-watch: scan failed for "${String(agent.id)}": ${String(error)}`)
+      // A scan or injection failure must never become a turn failure.
+      options.log.debug(`fs-watch: scan failed for "${sessionId}": ${String(error)}`)
     }
   })
   return () => { off() }
