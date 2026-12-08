@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "File watch",
+    "description": "Tracks workspace file changes, notifies you when they happen, and locks writes to stale files.",
+    "detail": "docs/DETAIL.md"
+  }
+}

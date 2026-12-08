@@ -1,0 +1,10 @@
+# Bundle patch for dsh-fs-watch.
+#
+# Only the host row is inserted here. Storage routing (`routes: { fs_watch: sqlite }`)
+# and the `@deepseek-ai/dsh-storage-sqlite` backend row belong to the deployment:
+# overriding the storage-domain row would replace its complete config and change
+# other domains' routing. See docs/DETAIL.md for the opt-in example.
+- insert:
+    - id: fs-watch
+      name: dsh-fs-watch
+      config: {}

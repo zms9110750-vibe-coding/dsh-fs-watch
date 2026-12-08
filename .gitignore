@@ -206,6 +206,10 @@ PublishScripts/
 *.nuget.props
 *.nuget.targets
 
+# 本仓库的插件包目录，不能被上面的 NuGet 规则吞掉
+!packages/
+!packages/**
+
 # Microsoft Azure Build Output
 csx/
 *.build.csdef

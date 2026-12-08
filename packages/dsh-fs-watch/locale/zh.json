@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "文件监听",
+    "description": "追踪工作区文件变动，变更时通知并锁定写入。",
+    "detail": "docs/DETAIL.md"
+  }
+}
