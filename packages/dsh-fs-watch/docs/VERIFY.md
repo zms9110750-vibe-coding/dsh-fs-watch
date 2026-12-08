@@ -54,13 +54,15 @@ $env:DSH_HOME = 'X:\dsh_plugin\isolation'
 B:\DeepSeek Harness\0.2.2-rc2\resources\runtime\cli\bin\dsh.cmd
 ```
 
-启动时选择（或新建）一个隔离 profile，再选一个空闲端口，例如：
+启动时就用实际验证过的那个 profile 与端口：
 
 ```
---profile fs-watch-verify --port 58610
+--profile wtweb --port 58612
 ```
 
-期望：应用起来后是**空 profile**——插件列表里还没有 `dsh-fs-watch`。
+该 profile 已 link 本包；`wt` 那次的临时安装已移除。
+
+期望：应用起来后能直接看到 `dsh-fs-watch`（已 link）；若换一个全新 profile，则列表里还没有它。
 
 ---
 
