@@ -10,7 +10,7 @@ const DEFAULTS: MainSkillValues = {
   writeLock: true,
   trackLimit: 1024,
   persistState: false,
-  initialRule: '**\n!*.tmp\n!*.temp\n!.*/**',
+  initialRule: '**\n!*.tmp\n!*.temp\n!**/.*/**',
   userRulePanel: true,
 }
 
@@ -34,7 +34,7 @@ describe('renderMainSkillText: default values', () => {
   })
 
   it('puts the initial rules in a fenced code block, not a table cell', () => {
-    expect(text).toContain('初始规则：\n\n```\n**\n!*.tmp\n!*.temp\n!.*/**\n```')
+    expect(text).toContain('初始规则：\n\n```\n**\n!*.tmp\n!*.temp\n!**/.*/**\n```')
     expect(currentConfigPart(text)).not.toContain('| 初始规则 |')
   })
 

@@ -12,7 +12,7 @@ import {
 
 describe('DEFAULT_RULE_TEXT', () => {
   it('is the four documented factory lines', () => {
-    expect(DEFAULT_RULE_TEXT).toBe('**\n!*.tmp\n!*.temp\n!.*/**')
+    expect(DEFAULT_RULE_TEXT).toBe('**\n!*.tmp\n!*.temp\n!**/.*/**')
   })
 })
 
@@ -26,7 +26,7 @@ describe('stripBom', () => {
 
 describe('ruleLines', () => {
   it('unifies line endings, trims each line, and drops blanks', () => {
-    expect(ruleLines('\ufeff**\r\n  !*.tmp  \r\n\n!.*/**\r')).toEqual(['**', '!*.tmp', '!.*/**'])
+    expect(ruleLines('\ufeff**\r\n  !*.tmp  \r\n\n!**/.*/**\r')).toEqual(['**', '!*.tmp', '!**/.*/**'])
   })
 
   it('keeps an empty rule set empty', () => {

@@ -14,7 +14,7 @@ import { relative, resolve, sep } from 'node:path'
  * dot-directory. Kept verbatim from the design so a fresh session and the
  * documented default cannot drift.
  */
-export const DEFAULT_RULE_TEXT = '**\n!*.tmp\n!*.temp\n!.*/**'
+export const DEFAULT_RULE_TEXT = '**\n!*.tmp\n!*.temp\n!**/.*/**'
 
 /** Remove a leading UTF-8 BOM; a BOM would otherwise become part of the first pattern. */
 export function stripBom(text: string): string {

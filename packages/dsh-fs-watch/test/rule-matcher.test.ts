@@ -1,11 +1,10 @@
 // The rule mapping, asserted against the line-by-line algorithm plus the
 // measured behavior of `ignore@7.0.17` for one line at a time.
 //
-// Note the one case where the measured result differs from the design's intent:
-// `!.*/**` contains a separator, and gitignore anchors a pattern that contains a
-// separator to the root of the rule file. So it excludes `.git/...` but not
-// `src/.hidden/...`. See the report for the open question; the factory rule text
-// is frozen by decision, so this file records the actual behavior.
+// The factory dot-directory line is `!**/.*/**` on purpose: a pattern that
+// contains a separator is anchored to the rule file's directory, so the older
+// `!.*/**` only reached root-level dot-directories. The leading `**/` makes the
+// same line match a dot-directory at any depth.
 import { describe, expect, it } from 'vitest'
 import { createRuleMatcher } from '../src/shared/rule-matcher'
 import { DEFAULT_RULE_TEXT } from '../src/shared/rules'
@@ -34,17 +33,18 @@ describe('createRuleMatcher: inclusion table semantics', () => {
     expect(matcher.matches('src/a.ts')).toBe(true)
   })
 
-  it('excludes dot-directories at the workspace root with !.*/**', () => {
-    const matcher = createRuleMatcher('**\n!.*/**')
+  it('excludes dot-directories at any depth with !**/.*/**', () => {
+    const matcher = createRuleMatcher('**\n!**/.*/**')
     expect(matcher.matches('.git/config')).toBe(false)
+    expect(matcher.matches('src/.hidden/b.ts')).toBe(false)
+    expect(matcher.matches('a/.b/c/d.ts')).toBe(false)
     expect(matcher.matches('src/b.ts')).toBe(true)
   })
 
-  it('leaves nested dot-directories included (anchored pattern)', () => {
-    // `.*/**` contains a separator, so gitignore anchors it to the root: it does
-    // not reach `src/.hidden`. Recorded here instead of the intended result.
-    const matcher = createRuleMatcher('**\n!.*/**')
-    expect(matcher.matches('src/.hidden/b.ts')).toBe(true)
+  it('leaves dot files included: the rule targets directories', () => {
+    const matcher = createRuleMatcher('**\n!**/.*/**')
+    expect(matcher.matches('.env')).toBe(true)
+    expect(matcher.matches('src/.env.local')).toBe(true)
   })
 
   it('excludes everything once !** is last', () => {
@@ -80,6 +80,7 @@ describe('createRuleMatcher: inclusion table semantics', () => {
     expect(matcher.matches('a.temp')).toBe(false)
     expect(matcher.matches('src/a.temp')).toBe(false)
     expect(matcher.matches('.git/HEAD')).toBe(false)
+    expect(matcher.matches('src/.hidden/x')).toBe(false)
     expect(matcher.matches('node_modules/pkg/index.js')).toBe(true)
   })
 
