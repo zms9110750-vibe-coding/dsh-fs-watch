@@ -1,29 +1,34 @@
 /**
  * Host plugin entry for `dsh-fs-watch`.
  *
- * This build is the host-side skeleton: it registers the plugin config, the
- * `fsWatch` service, the single model-facing tool, the two skill entries, and
- * the per-agent system-prompt section.
+ * This build registers the plugin config, the `fsWatch` service, the single
+ * model-facing tool, the two skill entries, the per-agent system-prompt section,
+ * and the per-turn scan (facts from `node:fs`, state per main session).
  *
- * Not wired yet, each waiting on its own decision: per-agent session state, the
- * per-round workspace scan and change comparison, change injection, the write
- * lock on `fs/*` intents, the mute flow's scan integration, and state
- * persistence.
+ * Not wired yet, each waiting on its own batch: change injection, the write lock,
+ * the mute flow, and state persistence.
  * @module dsh-fs-watch
  */
 
 import type { Context } from '@deepseek-ai/cordis'
 import type { Config as PluginConfig } from './config'
+import { RULE_MODE_SCAN } from './config'
+import { NodeFileProbe } from './host/node-probe'
 import { readRuleText, writeRuleText } from './host/rule-file'
 import { RuleRemote } from './host/rule-remote'
 import { registerRuleTool } from './host/rule-tool'
+import { ScanDriver } from './host/scan-driver'
 import { createFsWatchService } from './host/service'
+import { SessionStates } from './host/sessions'
 import { registerSkillProviders } from './host/skill-providers'
 import { registerSystemPromptSection } from './host/system-prompt'
+import { registerTurnScan } from './host/turn-scan'
+import { clampTrackLimit } from './shared/limit'
 
 export { Config } from './config'
 export type { RuleMode } from './config'
 export type { RuleSnapshot, RuleWriteResult } from './host/rule-remote'
+export type { SessionState } from './host/sessions'
 
 /** Cordis plugin name used by loader diagnostics. */
 export const name = 'fs-watch'
@@ -60,4 +65,28 @@ export function apply(ctx: Context, config: PluginConfig): void {
   ctx.effect(() => registerSkillProviders(ctx), 'fs-watch skill providers')
 
   ctx.effect(() => registerSystemPromptSection(ctx), 'fs-watch system prompt')
+
+  // Per-session scan state plus the per-turn scan. The probe reads facts with
+  // `node:fs`; the registry keeps subagents out and drops a session's state when
+  // its agent goes away.
+  const sessions = new SessionStates({ debug: message => { ctx.logger.debug(message) } })
+  const driver = new ScanDriver(new NodeFileProbe({ debug: message => { ctx.logger.debug(message) } }))
+  ctx.effect(() => {
+    const off = ctx.on('agent/disposed', ({ agent }) => {
+      sessions.delete(String(agent.id))
+      return undefined
+    })
+    return () => {
+      off()
+      sessions.dispose()
+    }
+  }, 'fs-watch session states')
+  ctx.effect(() => registerTurnScan(ctx, {
+    sessions,
+    driver,
+    readRules: sessionId => readRuleText(sessionId, config.initialRule.get()),
+    cap: () => clampTrackLimit(config.trackLimit.get()),
+    enabled: () => config.ruleMode.get() === RULE_MODE_SCAN,
+    log: { debug: message => { ctx.logger.debug(message) } },
+  }), 'fs-watch per-turn scan')
 }
