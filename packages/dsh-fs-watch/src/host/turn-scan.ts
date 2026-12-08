@@ -47,6 +47,21 @@ export interface TurnScanLog {
   debug(message: string): void
 }
 
+/** Optional state persistence the hook writes after each round. */
+export interface TurnScanPersistence {
+  /**
+   * Write one session's state; failures are absorbed by the implementation.
+   * @param sessionId - session id.
+   * @param state - the session's state.
+   */
+  save(sessionId: string, state: SessionState): void
+  /**
+   * Take the one sentence explaining why persistence switched off.
+   * @returns the sentence once, then `undefined`.
+   */
+  takeFailure(): string | undefined
+}
+
 /** Everything the hook needs from the plugin. */
 export interface TurnScanOptions {
   /** Session state registry. */
@@ -72,6 +87,8 @@ export interface TurnScanOptions {
   readonly enabled: () => boolean
   /** Log sink. */
   readonly log: TurnScanLog
+  /** Optional state persistence, written after every round. */
+  readonly persistence?: TurnScanPersistence
 }
 
 /**
@@ -128,9 +145,11 @@ async function mute(
 export function registerTurnScan(ctx: Context, options: TurnScanOptions): () => void {
   const off = ctx.on('agent/turn-stopping', async ({ agent }) => {
     if (!options.enabled()) return
-    const state = options.sessions.ensure(agent)
-    if (state === undefined) return
     const sessionId = String(agent.id)
+    const state = options.sessions.ensure(agent)
+    // A restore failure surfaces here, before the round has anything to report.
+    reportPersistenceFailure(agent, options, sessionId)
+    if (state === undefined) return
     try {
       const rules = await options.readRules(sessionId)
       const cap = options.cap()
@@ -138,21 +157,37 @@ export function registerTurnScan(ctx: Context, options: TurnScanOptions): () => 
 
       if (outcome.overflow) {
         await mute(agent, sessionId, cap, state, options)
-        return
+      } else if (outcome.events.length > 0 && options.notifyChanges()) {
+        // `removed` paths are already out of `tracked`, so they carry no time.
+        const mtimes = new Map<string, number | undefined>()
+        for (const event of outcome.events) mtimes.set(event.path, state.tracked.get(event.path)?.mtime)
+        const text = renderInjection(outcome.events, { workspaceRoot: state.root, mtimes })
+        if (text !== null) injectNotice(agent, text)
       }
-      if (outcome.events.length === 0) return
-      if (!options.notifyChanges()) return
 
-      // `removed` paths are already out of `tracked`, so they carry no time.
-      const mtimes = new Map<string, number | undefined>()
-      for (const event of outcome.events) mtimes.set(event.path, state.tracked.get(event.path)?.mtime)
-      const text = renderInjection(outcome.events, { workspaceRoot: state.root, mtimes })
-      if (text === null) return
-      injectNotice(agent, text)
+      // One write per round, after every state change this round made.
+      options.persistence?.save(sessionId, state)
+      reportPersistenceFailure(agent, options, sessionId)
     } catch (error: unknown) {
-      // A scan or injection failure must never become a turn failure.
+      // A scan, injection, or persistence failure must never become a turn failure.
       options.log.debug(`fs-watch: scan failed for "${sessionId}": ${String(error)}`)
     }
   })
   return () => { off() }
+}
+
+/**
+ * Tell the agent once when persistence switched itself off.
+ * @param agent - the agent whose turn is closing.
+ * @param options - hook options carrying the persistence face.
+ * @param sessionId - session id, for the log line.
+ */
+function reportPersistenceFailure(agent: Agent, options: TurnScanOptions, sessionId: string): void {
+  const failure = options.persistence?.takeFailure()
+  if (failure === undefined) return
+  try {
+    injectNotice(agent, failure)
+  } catch (error: unknown) {
+    options.log.debug(`fs-watch: cannot report the persistence failure for "${sessionId}": ${String(error)}`)
+  }
 }

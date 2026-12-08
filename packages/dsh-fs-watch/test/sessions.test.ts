@@ -83,3 +83,36 @@ describe('SessionStates lifecycle', () => {
     expect(states.size).toBe(0)
   })
 })
+
+describe('SessionStates restore', () => {
+  it('adopts the stored state when the session is created', () => {
+    const states = new SessionStates(silent, id => id === 's1'
+      ? { tracked: new Map([['a.ts', { fingerprint: 'fp-a', size: 1 }]]), unread: new Set(['a.ts']) }
+      : undefined)
+    const state = states.ensure(agentOf('s1', '/w'))
+    expect(state?.tracked.get('a.ts')).toEqual({ fingerprint: 'fp-a', size: 1 })
+    expect(state?.unread.has('a.ts')).toBe(true)
+  })
+
+  it('consults the store once per session, not on every lookup', () => {
+    let calls = 0
+    const states = new SessionStates(silent, () => {
+      calls += 1
+      return { tracked: new Map(), unread: new Set() }
+    })
+    states.ensure(agentOf('s1', '/w'))
+    states.ensure(agentOf('s1', '/w'))
+    expect(calls).toBe(1)
+  })
+
+  it('skips restoring a subagent or a session without a workspace', () => {
+    let calls = 0
+    const states = new SessionStates(silent, () => {
+      calls += 1
+      return { tracked: new Map(), unread: new Set() }
+    })
+    states.ensure(agentOf('child', '/w', 1))
+    states.ensure(agentOf('s3', undefined))
+    expect(calls).toBe(0)
+  })
+})

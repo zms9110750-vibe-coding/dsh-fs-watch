@@ -47,16 +47,31 @@ function emptyState(root: string): SessionState {
   return { tracked: new Map(), unread: new UnreadSet(), baseline: new MatchBaseline(), root }
 }
 
+/** State a newly created session adopts from storage. */
+export interface RestoredSessionState {
+  /** Previously tracked files. */
+  readonly tracked: ReadonlyMap<string, ObservedFile>
+  /** Previously unread paths. */
+  readonly unread: ReadonlySet<string>
+}
+
 /** Per-session state registry. */
 export class SessionStates {
   private readonly states = new Map<string, SessionState>()
   private readonly log: SessionLog
+  private readonly restore: ((sessionId: string) => RestoredSessionState | undefined) | undefined
 
   /**
    * @param log - receives one line per skipped session; defaults to silence.
+   * @param restore - optional reader of previously stored state, consulted once
+   *   when a session's state is created.
    */
-  constructor(log: SessionLog = { debug: () => {} }) {
+  constructor(
+    log: SessionLog = { debug: () => {} },
+    restore?: (sessionId: string) => RestoredSessionState | undefined,
+  ) {
     this.log = log
+    this.restore = restore
   }
 
   /**
@@ -126,6 +141,13 @@ export class SessionStates {
       return undefined
     }
     const state = emptyState(root)
+    // Restore once, at creation: later rounds own the state and would overwrite
+    // anything a second read brought back.
+    const restored = this.restore?.(id)
+    if (restored !== undefined) {
+      for (const [path, observation] of restored.tracked) state.tracked.set(path, observation)
+      for (const path of restored.unread) state.unread.add(path)
+    }
     this.states.set(id, state)
     return state
   }

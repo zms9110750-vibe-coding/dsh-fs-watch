@@ -16,10 +16,21 @@ const SAFE_SESSION_ID = /^[A-Za-z0-9._-]+$/
 
 /**
  * The plugin's data directory under the harness home.
+ * @param dataDir - explicit directory, used by tests and by any future
+ * deployment override; omitted keeps the harness home resolution.
  * @returns absolute directory path; it is not created here.
  */
-export function pluginDataDir(): string {
-  return dshHomePath('fs-watch')
+export function pluginDataDir(dataDir?: string): string {
+  return dataDir ?? dshHomePath('fs-watch')
+}
+
+/**
+ * Path of the plugin's SQLite state database.
+ * @param dataDir - explicit data directory; omitted keeps the harness home resolution.
+ * @returns absolute file path; it is not created here.
+ */
+export function watchDbPath(dataDir?: string): string {
+  return join(pluginDataDir(dataDir), 'watch.db')
 }
 
 /**

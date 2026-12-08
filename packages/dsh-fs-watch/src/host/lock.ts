@@ -26,6 +26,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import type { ToolExecutionFailure, ToolExecutionResult } from '@deepseek-ai/dsh-tools'
 import { WRITE_LOCKED_MESSAGE } from '../shared/messages'
 import { workspaceRelative } from '../shared/rules'
+import type { FileProbe } from './probe'
 import type { SessionState, SessionStates } from './sessions'
 
 /** Tools this lock gates. */
@@ -107,10 +108,50 @@ export interface LockLog {
 export interface WriteLockOptions {
   /** Session state registry; only main sessions have entries. */
   readonly sessions: SessionStates
+  /** Source of file facts, used to align a successful write. */
+  readonly probe: FileProbe
   /** Whether the lock is switched on right now. */
   readonly enabled: () => boolean
+  /** Whether writing tools auto-track their target. */
+  readonly autoTrackWrite: () => boolean
   /** Log sink. */
   readonly log: LockLog
+}
+
+/**
+ * Align tracking with a write that just succeeded.
+ *
+ * Without this, the model's own write would be re-discovered by the next scan as
+ * a change, become unread, and lock the model out of the file it just wrote. The
+ * alignment refreshes the snapshot, clears the unread mark, and leaves the
+ * baseline alone (that only tracks what the rules matched).
+ * @param probe - source of file facts.
+ * @param state - the owning session's state.
+ * @param rawPath - the tool argument as the model wrote it.
+ * @param autoTrack - whether writing tools may add a new tracked path.
+ * @param log - log sink.
+ */
+export async function alignAfterWrite(
+  probe: FileProbe,
+  state: SessionState,
+  rawPath: string,
+  autoTrack: boolean,
+  log: LockLog,
+): Promise<void> {
+  const path = workspacePathOf(state.root, rawPath)
+  if (path === undefined) return
+  let observed
+  try {
+    observed = await probe.observe(state.root, path)
+  } catch (error: unknown) {
+    log.debug(`fs-watch: cannot align "${path}" after a write: ${String(error)}`)
+    return
+  }
+  if (observed === null) return
+  // With auto-tracking off, a write only refreshes a path that is already
+  // tracked; it never adds one.
+  if (autoTrack || state.tracked.has(path)) state.tracked.set(path, observed)
+  state.unread.remove(path)
 }
 
 /**
@@ -121,24 +162,30 @@ export interface WriteLockOptions {
  */
 export function registerWriteLock(ctx: Context, options: WriteLockOptions): () => void {
   const off = ctx.on('tools/execute', async (exec, next): Promise<ToolExecutionResult> => {
-    if (!options.enabled()) return next()
     const paths = lockedPaths(exec.name, exec.arguments)
     if (paths.length === 0) return next()
     const agent = exec.agent
-    // No agent, or a session without state (a subagent), is not ours to gate.
-    if (agent === undefined) return next()
-    const state = options.sessions.get(String(agent.id))
-    if (state === undefined) return next()
-    try {
-      for (const path of paths) {
-        if (decideWriteLock(state, path) === 'block') return writeLockResult()
+    // No agent, or a session without state (a subagent), is nothing to gate and
+    // nothing to align.
+    const state = agent === undefined ? undefined : options.sessions.get(String(agent.id))
+    if (state !== undefined && options.enabled()) {
+      try {
+        for (const path of paths) {
+          if (decideWriteLock(state, path) === 'block') return writeLockResult()
+        }
+      } catch (error: unknown) {
+        // A lock failure must not take the call down with it.
+        options.log.debug(`fs-watch: lock check failed for "${exec.name}": ${String(error)}`)
       }
-    } catch (error: unknown) {
-      // A lock failure must not take the call down with it.
-      options.log.debug(`fs-watch: lock check failed for "${exec.name}": ${String(error)}`)
-      return next()
     }
-    return next()
+
+    const result = await next()
+    if (state !== undefined && !result.isError) {
+      for (const path of paths) {
+        await alignAfterWrite(options.probe, state, path, options.autoTrackWrite(), options.log)
+      }
+    }
+    return result
   })
   return () => { off() }
 }

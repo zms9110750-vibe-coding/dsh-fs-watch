@@ -21,6 +21,7 @@ import { registerRuleTool } from './host/rule-tool'
 import { ScanDriver } from './host/scan-driver'
 import { createFsWatchService } from './host/service'
 import { SessionStates } from './host/sessions'
+import { Persistence } from './host/store'
 import { registerSkillProviders } from './host/skill-providers'
 import { registerSystemPromptSection } from './host/system-prompt'
 import { registerTurnScan } from './host/turn-scan'
@@ -70,8 +71,11 @@ export function apply(ctx: Context, config: PluginConfig): void {
   // Per-session scan state plus the per-turn scan. The probe reads facts with
   // `node:fs`; the registry keeps subagents out and drops a session's state when
   // its agent goes away.
-  const sessions = new SessionStates({ debug: message => { ctx.logger.debug(message) } })
-  const driver = new ScanDriver(new NodeFileProbe({ debug: message => { ctx.logger.debug(message) } }))
+  const log = { debug: (message: string): void => { ctx.logger.debug(message) } }
+  const probe = new NodeFileProbe(log)
+  const persistence = new Persistence({ enabled: () => config.persistState.get(), log })
+  const sessions = new SessionStates(log, sessionId => persistence.restore(sessionId))
+  const driver = new ScanDriver(probe)
   ctx.effect(() => {
     const off = ctx.on('agent/disposed', ({ agent }) => {
       sessions.delete(String(agent.id))
@@ -80,6 +84,7 @@ export function apply(ctx: Context, config: PluginConfig): void {
     return () => {
       off()
       sessions.dispose()
+      persistence.close()
     }
   }, 'fs-watch session states')
   ctx.effect(() => registerTurnScan(ctx, {
@@ -90,12 +95,15 @@ export function apply(ctx: Context, config: PluginConfig): void {
     cap: () => clampTrackLimit(config.trackLimit.get()),
     notifyChanges: () => config.notifyChanges.get(),
     enabled: () => config.ruleMode.get() === RULE_MODE_SCAN,
-    log: { debug: message => { ctx.logger.debug(message) } },
+    log,
+    persistence,
   }), 'fs-watch per-turn scan')
 
   ctx.effect(() => registerWriteLock(ctx, {
     sessions,
+    probe,
     enabled: () => config.writeLock.get(),
-    log: { debug: message => { ctx.logger.debug(message) } },
+    autoTrackWrite: () => config.autoTrackWrite.get(),
+    log,
   }), 'fs-watch write lock')
 }
