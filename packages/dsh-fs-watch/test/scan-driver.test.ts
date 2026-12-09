@@ -23,8 +23,8 @@ class FakeProbe implements FileProbe {
 }
 
 /** One immutable observation. */
-function observed(fingerprint: string, size = 1): ObservedFile {
-  return { fingerprint, size, mtimeMs: 1 }
+function observed(size: number, mtimeMs: number = size): ObservedFile {
+  return { size, mtimeMs }
 }
 
 /** A session state with an empty baseline and no tracking. */
@@ -43,8 +43,8 @@ describe('ScanDriver.runOnce: first round', () => {
   it('tracks discovered files without marking them unread', async () => {
     const state = stateOf()
     const driver = new ScanDriver(new FakeProbe(new Map([
-      ['a.ts', observed('fp-a')],
-      ['b.ts', observed('fp-b')],
+      ['a.ts', observed(1)],
+      ['b.ts', observed(2)],
     ])))
     const result = await driver.runOnce(state, RULES, 10)
     expect(result.events).toMatchObject([])
@@ -57,11 +57,11 @@ describe('ScanDriver.runOnce: first round', () => {
 describe('ScanDriver.runOnce: incremental rounds', () => {
   it('tracks an addition and leaves it read', async () => {
     const state = stateOf()
-    state.tracked.set('a.ts', observed('fp-a'))
+    state.tracked.set('a.ts', observed(1))
     state.baseline.reset(['a.ts'], HASH)
     const driver = new ScanDriver(new FakeProbe(new Map([
-      ['a.ts', observed('fp-a')],
-      ['b.ts', observed('fp-b')],
+      ['a.ts', observed(1)],
+      ['b.ts', observed(2)],
     ])))
     const result = await driver.runOnce(state, RULES, 10)
     expect(result.events).toMatchObject([{ kind: 'added', path: 'b.ts', origin: 'scan' }])
@@ -71,24 +71,24 @@ describe('ScanDriver.runOnce: incremental rounds', () => {
 
   it('marks a changed file unread and stores the new observation', async () => {
     const state = stateOf()
-    state.tracked.set('a.ts', observed('fp-a1'))
+    state.tracked.set('a.ts', observed(1, 100))
     state.baseline.reset(['a.ts'], HASH)
-    const driver = new ScanDriver(new FakeProbe(new Map([['a.ts', observed('fp-a2', 9)]])))
+    const driver = new ScanDriver(new FakeProbe(new Map([['a.ts', observed(2, 200)]])))
     const result = await driver.runOnce(state, RULES, 10)
     expect(result.events).toMatchObject([{ kind: 'changed', path: 'a.ts', origin: 'scan' }])
     expect(state.unread.has('a.ts')).toBe(true)
-    expect(state.tracked.get('a.ts')).toEqual(observed('fp-a2', 9))
+    expect(state.tracked.get('a.ts')).toEqual(observed(2, 200))
   })
 
   it('clears the unread mark when a file disappears', async () => {
     const state = stateOf()
-    state.tracked.set('a.ts', observed('fp-a'))
-    state.tracked.set('b.ts', observed('fp-b'))
+    state.tracked.set('a.ts', observed(1))
+    state.tracked.set('b.ts', observed(2))
     state.baseline.reset(['a.ts', 'b.ts'], HASH)
     // Both happen to be unread; only the removed one keeps its mark cleared.
     state.unread.add('a.ts')
     state.unread.add('b.ts')
-    const driver = new ScanDriver(new FakeProbe(new Map([['a.ts', observed('fp-a')]])))
+    const driver = new ScanDriver(new FakeProbe(new Map([['a.ts', observed(1)]])))
     const result = await driver.runOnce(state, RULES, 10)
     expect(result.events).toMatchObject([{ kind: 'removed', path: 'b.ts', origin: 'scan' }])
     expect(state.tracked.has('b.ts')).toBe(false)
@@ -98,12 +98,12 @@ describe('ScanDriver.runOnce: incremental rounds', () => {
 
   it('passes overflow through and keeps what fit', async () => {
     const state = stateOf()
-    state.tracked.set('a.ts', observed('fp-a'))
+    state.tracked.set('a.ts', observed(1))
     state.baseline.reset(['a.ts'], HASH)
     const driver = new ScanDriver(new FakeProbe(new Map([
-      ['a.ts', observed('fp-a')],
-      ['b.ts', observed('fp-b')],
-      ['c.ts', observed('fp-c')],
+      ['a.ts', observed(1)],
+      ['b.ts', observed(2)],
+      ['c.ts', observed(3)],
     ])))
     const result = await driver.runOnce(state, RULES, 2)
     expect(result.overflow).toBe(true)
@@ -115,8 +115,8 @@ describe('ScanDriver.runOnce: incremental rounds', () => {
 describe('ScanDriver.observe', () => {
   it('reads one tracked path through the probe', async () => {
     const state = stateOf()
-    const driver = new ScanDriver(new FakeProbe(new Map([['a.ts', observed('fp-a', 4)]])))
-    expect(await driver.observe(state, 'a.ts')).toEqual(observed('fp-a', 4))
+    const driver = new ScanDriver(new FakeProbe(new Map([['a.ts', observed(4, 400)]])))
+    expect(await driver.observe(state, 'a.ts')).toEqual(observed(4, 400))
     expect(await driver.observe(state, 'b.ts')).toBeNull()
   })
 })

@@ -85,44 +85,44 @@ export function decideAdd(currentSize: number, alreadyPresent: boolean, cap: num
 }
 
 /**
- * The previous round's matched set, paired with the rule fingerprint it was
+ * The previous round's matched set, paired with the rule hash it was
  * produced under.
  *
- * The fingerprint is what makes a comparison legal: a different rule text means
+ * The hash is what makes a comparison legal: a different rule text means
  * the old hit set describes a different question, so the next round must rebuild
  * silently instead of reporting every difference as a new file.
  */
 export class MatchBaseline {
   private hits = new Set<string>()
-  private fingerprint: string | undefined
+  private hash: string | undefined
 
   /**
    * Replace the baseline, recording the rules it belongs to.
    * @param paths - every path the round matched.
-   * @param ruleHash - fingerprint of the rule text that produced them.
+   * @param ruleHash - hash of the rule text that produced them.
    */
   reset(paths: readonly string[], ruleHash: string): void {
     this.hits = new Set(paths)
-    this.fingerprint = ruleHash
+    this.hash = ruleHash
   }
 
-  /** Fingerprint of the rules the baseline was built under, if it exists. */
+  /** Hash of the rules the baseline was built under, if it exists. */
   get ruleHash(): string | undefined {
-    return this.fingerprint
+    return this.hash
   }
 
   /** Whether a baseline exists at all. */
   get ready(): boolean {
-    return this.fingerprint !== undefined
+    return this.hash !== undefined
   }
 
   /**
    * Whether the current rules may be compared against the baseline.
-   * @param currentRuleHash - fingerprint of the rules about to be used.
+   * @param currentRuleHash - hash of the rules about to be used.
    * @returns whether a diff is meaningful.
    */
   shouldCompare(currentRuleHash: string): boolean {
-    return this.ready && this.fingerprint === currentRuleHash
+    return this.ready && this.hash === currentRuleHash
   }
 
   /**
@@ -144,7 +144,7 @@ export class MatchBaseline {
   }
 
   /**
-   * Store this round's hits as the next baseline. The fingerprint is untouched:
+   * Store this round's hits as the next baseline. The hash is untouched:
    * the rules did not change, only what they matched.
    * @param current - every path the current round matched.
    */
@@ -170,6 +170,21 @@ export interface PendingEvent {
   readonly after: FileFact | null
 }
 
+/**
+ * Whether two observations describe the same version of a file.
+ *
+ * Compared field by field on purpose: a serialized comparison would depend on
+ * key order, and a digest would be one more value to keep in sync.
+ * @param left - earlier observation.
+ * @param right - later observation.
+ * @returns whether size and modification time both agree.
+ */
+export function sameFact(
+  left: { readonly size: number; readonly mtimeMs: number },
+  right: { readonly size: number; readonly mtimeMs: number },
+): boolean {
+  return left.size === right.size && left.mtimeMs === right.mtimeMs
+}
 /** Code-point ordering, identical on every machine. */
 function compareCodePoints(left: string, right: string): number {
   if (left < right) return -1

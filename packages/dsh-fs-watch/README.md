@@ -71,7 +71,7 @@
 |---|---|
 | `tracked` | 会话 id + 相对路径 + size + mtime |
 | `unread` | 会话 id + 相对路径 |
-| `meta` | 会话 id + 规则指纹 |
+| `meta` | 会话 id + 规则哈希 |
 
 每轮扫描（含静音）结束后写一次，一个事务：`INSERT OR REPLACE` 当前行，再删掉这一轮消失的行。
 

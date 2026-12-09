@@ -25,9 +25,9 @@ class FakeProbe implements FileProbe {
   }
 }
 
-/** One immutable observation. */
-function observed(fingerprint: string, size?: number): ObservedFile {
-  return { fingerprint, size: size ?? 1, mtimeMs: size ?? 1 }
+/** One immutable observation; the default keeps the two facts equal for brevity. */
+function observed(size: number, mtimeMs: number = size): ObservedFile {
+  return { size, mtimeMs }
 }
 
 /** Build the file map from `[path, observation]` pairs. */
@@ -44,7 +44,7 @@ function baselineOf(paths: readonly string[], hash: string = HASH): MatchBaselin
 
 describe('runScan: first round rebuilds silently', () => {
   it('adopts every matched file without reporting additions', async () => {
-    const files = filesOf([['a.ts', observed('fp-a')], ['b.ts', observed('fp-b')]])
+    const files = filesOf([['a.ts', observed(1)], ['b.ts', observed(2)]])
     const result = await runScan({
       root: ROOT,
       ruleText: RULES,
@@ -56,7 +56,7 @@ describe('runScan: first round rebuilds silently', () => {
     expect(result.events).toMatchObject([])
     expect(result.overflow).toBe(false)
     expect([...result.trackedAfter.keys()]).toEqual(['a.ts', 'b.ts'])
-    expect(result.trackedAfter.get('a.ts')).toEqual(observed('fp-a'))
+    expect(result.trackedAfter.get('a.ts')).toEqual(observed(1))
   })
 
   it('leaves the caller\'s tracked map untouched', async () => {
@@ -64,7 +64,7 @@ describe('runScan: first round rebuilds silently', () => {
     await runScan({
       root: ROOT,
       ruleText: RULES,
-      probe: new FakeProbe(filesOf([['a.ts', observed('fp-a')]])),
+      probe: new FakeProbe(filesOf([['a.ts', observed(1)]])),
       tracked,
       baseline: new MatchBaseline(),
       cap: 10,
@@ -74,13 +74,13 @@ describe('runScan: first round rebuilds silently', () => {
 })
 
 describe('runScan: unchanged round', () => {
-  it('reports nothing when rules and fingerprints are unchanged', async () => {
-    const files = filesOf([['a.ts', observed('fp-a')], ['b.ts', observed('fp-b')]])
+  it('reports nothing when the rules and the file facts are unchanged', async () => {
+    const files = filesOf([['a.ts', observed(1)], ['b.ts', observed(2)]])
     const result = await runScan({
       root: ROOT,
       ruleText: RULES,
       probe: new FakeProbe(files),
-      tracked: filesOf([['a.ts', observed('fp-a')], ['b.ts', observed('fp-b')]]),
+      tracked: filesOf([['a.ts', observed(1)], ['b.ts', observed(2)]]),
       baseline: baselineOf(['a.ts', 'b.ts']),
       cap: 10,
     })
@@ -95,25 +95,31 @@ describe('runScan: one new file', () => {
       root: ROOT,
       ruleText: RULES,
       probe: new FakeProbe(filesOf([
-        ['a.ts', observed('fp-a')],
-        ['b.ts', observed('fp-b')],
+        ['a.ts', observed(1)],
+        ['b.ts', observed(2)],
       ])),
-      tracked: filesOf([['a.ts', observed('fp-a')]]),
+      tracked: filesOf([['a.ts', observed(1)]]),
       baseline: baselineOf(['a.ts']),
       cap: 10,
     })
-    expect(result.events).toMatchObject([{ kind: 'added', path: 'b.ts', origin: 'scan' }])
+    expect(result.events).toMatchObject([{
+      kind: 'added',
+      path: 'b.ts',
+      origin: 'scan',
+      before: null,
+      after: { size: 2, mtimeMs: 2 },
+    }])
     expect(result.overflow).toBe(false)
     expect([...result.trackedAfter.keys()]).toEqual(['a.ts', 'b.ts'])
   })
 
   it('skips a file that vanished between listing and observation', async () => {
-    const probe = new FakeProbe(filesOf([['a.ts', observed('fp-a')]]), ['a.ts', 'ghost.ts'])
+    const probe = new FakeProbe(filesOf([['a.ts', observed(1)]]), ['a.ts', 'ghost.ts'])
     const result = await runScan({
       root: ROOT,
       ruleText: RULES,
       probe,
-      tracked: filesOf([['a.ts', observed('fp-a')]]),
+      tracked: filesOf([['a.ts', observed(1)]]),
       baseline: baselineOf(['a.ts']),
       cap: 10,
     })
@@ -127,39 +133,63 @@ describe('runScan: removal and change', () => {
     const result = await runScan({
       root: ROOT,
       ruleText: RULES,
-      probe: new FakeProbe(filesOf([['a.ts', observed('fp-a')]])),
-      tracked: filesOf([['a.ts', observed('fp-a')], ['b.ts', observed('fp-b')]]),
+      probe: new FakeProbe(filesOf([['a.ts', observed(1)]])),
+      tracked: filesOf([['a.ts', observed(1)], ['b.ts', observed(2)]]),
       baseline: baselineOf(['a.ts', 'b.ts']),
       cap: 10,
     })
-    expect(result.events).toMatchObject([{ kind: 'removed', path: 'b.ts', origin: 'scan' }])
+    expect(result.events).toMatchObject([{
+      kind: 'removed',
+      path: 'b.ts',
+      origin: 'scan',
+      before: { size: 2, mtimeMs: 2 },
+      after: null,
+    }])
     expect([...result.trackedAfter.keys()]).toEqual(['a.ts'])
   })
 
-  it('reports one change and stores the new observation', async () => {
+  it('reports one change with both sides and stores the new observation', async () => {
     const result = await runScan({
       root: ROOT,
       ruleText: RULES,
-      probe: new FakeProbe(filesOf([['a.ts', observed('fp-a2', 12)]])),
-      tracked: filesOf([['a.ts', observed('fp-a1', 10)]]),
+      probe: new FakeProbe(filesOf([['a.ts', observed(12, 200)]])),
+      tracked: filesOf([['a.ts', observed(10, 100)]]),
+      baseline: baselineOf(['a.ts']),
+      cap: 10,
+    })
+    expect(result.events).toMatchObject([{
+      kind: 'changed',
+      path: 'a.ts',
+      origin: 'scan',
+      before: { size: 10, mtimeMs: 100 },
+      after: { size: 12, mtimeMs: 200 },
+    }])
+    expect(result.trackedAfter.get('a.ts')).toEqual(observed(12, 200))
+  })
+
+  it('reports a change when only the size differs', async () => {
+    const result = await runScan({
+      root: ROOT,
+      ruleText: RULES,
+      probe: new FakeProbe(filesOf([['a.ts', observed(99, 100)]])),
+      tracked: filesOf([['a.ts', observed(10, 100)]]),
       baseline: baselineOf(['a.ts']),
       cap: 10,
     })
     expect(result.events).toMatchObject([{ kind: 'changed', path: 'a.ts', origin: 'scan' }])
-    expect(result.trackedAfter.get('a.ts')).toEqual(observed('fp-a2', 12))
+    expect(result.trackedAfter.get('a.ts')).toEqual(observed(99, 100))
   })
 
-  it('reports nothing when only the size differs but the fingerprint matches', async () => {
+  it('reports a change when only the modification time differs', async () => {
     const result = await runScan({
       root: ROOT,
       ruleText: RULES,
-      probe: new FakeProbe(filesOf([['a.ts', observed('fp-a', 99)]])),
-      tracked: filesOf([['a.ts', observed('fp-a', 10)]]),
+      probe: new FakeProbe(filesOf([['a.ts', observed(10, 101)]])),
+      tracked: filesOf([['a.ts', observed(10, 100)]]),
       baseline: baselineOf(['a.ts']),
       cap: 10,
     })
-    expect(result.events).toMatchObject([])
-    expect(result.trackedAfter.get('a.ts')).toEqual(observed('fp-a', 99))
+    expect(result.events).toMatchObject([{ kind: 'changed', path: 'a.ts', origin: 'scan' }])
   })
 })
 
@@ -169,11 +199,11 @@ describe('runScan: rule change', () => {
       root: ROOT,
       ruleText: RULES,
       probe: new FakeProbe(filesOf([
-        ['a.ts', observed('fp-a')],
-        ['b.ts', observed('fp-b')],
+        ['a.ts', observed(1)],
+        ['b.ts', observed(2)],
       ])),
-      tracked: filesOf([['a.ts', observed('fp-a')]]),
-      baseline: baselineOf(['a.ts'], 'stale-fingerprint'),
+      tracked: filesOf([['a.ts', observed(1)]]),
+      baseline: baselineOf(['a.ts'], 'stale-rule-hash'),
       cap: 10,
     })
     expect(result.events).toMatchObject([])
@@ -186,8 +216,8 @@ describe('runScan: rule change', () => {
       root: ROOT,
       ruleText: rules,
       probe: new FakeProbe(filesOf([
-        ['a.ts', observed('fp-a')],
-        ['b.tmp', observed('fp-b')],
+        ['a.ts', observed(1)],
+        ['b.tmp', observed(2)],
       ])),
       tracked: new Map(),
       baseline: new MatchBaseline(),
@@ -203,9 +233,9 @@ describe('runScan: cap short-circuit', () => {
       root: ROOT,
       ruleText: RULES,
       probe: new FakeProbe(filesOf([
-        ['a.ts', observed('fp-a')],
-        ['b.ts', observed('fp-b')],
-        ['c.ts', observed('fp-c')],
+        ['a.ts', observed(1)],
+        ['b.ts', observed(2)],
+        ['c.ts', observed(3)],
       ])),
       tracked: new Map(),
       baseline: new MatchBaseline(),
@@ -221,12 +251,12 @@ describe('runScan: cap short-circuit', () => {
       root: ROOT,
       ruleText: RULES,
       probe: new FakeProbe(filesOf([
-        ['a.ts', observed('fp-a')],
-        ['b.ts', observed('fp-b')],
-        ['c.ts', observed('fp-c')],
-        ['d.ts', observed('fp-d')],
+        ['a.ts', observed(1)],
+        ['b.ts', observed(2)],
+        ['c.ts', observed(3)],
+        ['d.ts', observed(4)],
       ])),
-      tracked: filesOf([['a.ts', observed('fp-a')]]),
+      tracked: filesOf([['a.ts', observed(1)]]),
       baseline: baselineOf(['a.ts']),
       cap: 2,
     })
@@ -243,11 +273,11 @@ describe('runScan: event order', () => {
       root: ROOT,
       ruleText: RULES,
       probe: new FakeProbe(filesOf([
-        ['a.ts', observed('fp-a2')],
-        ['b.ts', observed('fp-b')],
-        ['c.ts', observed('fp-c')],
+        ['a.ts', observed(2, 200)],
+        ['b.ts', observed(3)],
+        ['c.ts', observed(4)],
       ])),
-      tracked: filesOf([['a.ts', observed('fp-a1')], ['c.ts', observed('fp-c')]]),
+      tracked: filesOf([['a.ts', observed(1, 100)], ['c.ts', observed(4)]]),
       baseline: baselineOf(['c.ts']),
       cap: 10,
     })

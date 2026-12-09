@@ -20,7 +20,7 @@ afterEach(async () => {
 
 /** One savable state with the given tracked entries and unread paths. */
 function stateOf(
-  tracked: ReadonlyArray<readonly [string, { fingerprint: string; size: number; mtimeMs: number }]>,
+  tracked: ReadonlyArray<readonly [string, { size: number; mtimeMs: number }]>,
   unread: readonly string[],
   ruleHash = 'hash-1',
 ): SavableState {
@@ -41,9 +41,9 @@ describe('watchDbPath', () => {
 describe('WatchStore', () => {
   it('round-trips one session', () => {
     const store = new WatchStore(watchDbPath(dir))
-    store.save('s1', stateOf([['a.ts', { fingerprint: 'm:1', size: 1, mtimeMs: 2 }]], ['a.ts']))
+    store.save('s1', stateOf([['a.ts', { size: 1, mtimeMs: 2 }]], ['a.ts']))
     const loaded = store.load('s1')
-    expect([...loaded.tracked.entries()]).toEqual([['a.ts', { fingerprint: '2:1', size: 1, mtimeMs: 2 }]])
+    expect([...loaded.tracked.entries()]).toEqual([['a.ts', { size: 1, mtimeMs: 2 }]])
     expect([...loaded.unread]).toEqual(['a.ts'])
     expect(loaded.ruleHash).toBe('hash-1')
     store.close()
@@ -51,8 +51,8 @@ describe('WatchStore', () => {
 
   it('keeps sessions isolated', () => {
     const store = new WatchStore(watchDbPath(dir))
-    store.save('s1', stateOf([['a.ts', { fingerprint: '1:1', size: 1, mtimeMs: 1 }]], ['a.ts']))
-    store.save('s2', stateOf([['b.ts', { fingerprint: '2:2', size: 2, mtimeMs: 2 }]], []))
+    store.save('s1', stateOf([['a.ts', { size: 1, mtimeMs: 1 }]], ['a.ts']))
+    store.save('s2', stateOf([['b.ts', { size: 2, mtimeMs: 2 }]], []))
     expect([...store.load('s1').tracked.keys()]).toEqual(['a.ts'])
     expect([...store.load('s2').tracked.keys()]).toEqual(['b.ts'])
     expect([...store.load('s2').unread]).toEqual([])
@@ -62,14 +62,14 @@ describe('WatchStore', () => {
   it('replaces a session on a later save, dropping rows that disappeared', () => {
     const store = new WatchStore(watchDbPath(dir))
     store.save('s1', stateOf([
-      ['a.ts', { fingerprint: '1:1', size: 1, mtimeMs: 1 }],
-      ['b.ts', { fingerprint: '2:2', size: 2, mtimeMs: 2 }],
+      ['a.ts', { size: 1, mtimeMs: 1 }],
+      ['b.ts', { size: 2, mtimeMs: 2 }],
     ], ['a.ts', 'b.ts']))
-    store.save('s1', stateOf([['a.ts', { fingerprint: '3:3', size: 3, mtimeMs: 3 }]], []))
+    store.save('s1', stateOf([['a.ts', { size: 3, mtimeMs: 3 }]], []))
     const loaded = store.load('s1')
     expect([...loaded.tracked.keys()]).toEqual(['a.ts'])
     expect([...loaded.unread]).toEqual([])
-    expect(loaded.tracked.get('a.ts')?.fingerprint).toBe('3:3')
+    expect(loaded.tracked.get('a.ts')).toEqual({ size: 3, mtimeMs: 3 })
     store.close()
   })
 
@@ -89,7 +89,7 @@ describe('Persistence', () => {
   it('stays inert while the switch is off and writes nothing', () => {
     const file = watchDbPath(dir)
     const persistence = new Persistence({ enabled: () => false, file, log: silent })
-    persistence.save('s1', stateOf([['a.ts', { fingerprint: '1:1', size: 1, mtimeMs: 1 }]], []))
+    persistence.save('s1', stateOf([['a.ts', { size: 1, mtimeMs: 1 }]], []))
     expect(persistence.active).toBe(false)
     expect(persistence.takeFailure()).toBeUndefined()
     // The switch was off, so no database was created: opening now starts empty.
@@ -101,7 +101,7 @@ describe('Persistence', () => {
 
   it('round-trips through the wrapper', () => {
     const persistence = new Persistence({ enabled: () => true, file: watchDbPath(dir), log: silent })
-    persistence.save('s1', stateOf([['a.ts', { fingerprint: '5:5', size: 5, mtimeMs: 5 }]], ['a.ts']))
+    persistence.save('s1', stateOf([['a.ts', { size: 5, mtimeMs: 5 }]], ['a.ts']))
     const restored = persistence.restore('s1')
     expect(restored?.tracked.get('a.ts')?.size).toBe(5)
     expect([...(restored?.unread ?? [])]).toEqual(['a.ts'])
@@ -130,7 +130,7 @@ describe('Persistence', () => {
   it('leaves the database file on disk when closed', () => {
     const file = watchDbPath(dir)
     const persistence = new Persistence({ enabled: () => true, file, log: silent })
-    persistence.save('s1', stateOf([['a.ts', { fingerprint: '1:1', size: 1, mtimeMs: 1 }]], []))
+    persistence.save('s1', stateOf([['a.ts', { size: 1, mtimeMs: 1 }]], []))
     persistence.close()
     expect(() => new WatchStore(file).close()).not.toThrow()
   })

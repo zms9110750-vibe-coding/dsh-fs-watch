@@ -68,13 +68,12 @@ describe('NodeFileProbe.listFiles', () => {
 })
 
 describe('NodeFileProbe.observe', () => {
-  it('reports size, mtime, and a fingerprint made of both', async () => {
+  it('reports size and modification time', async () => {
     const info = await stat(join(root, 'src', 'b.ts'))
     const observed = await probe.observe(root, 'src/b.ts')
     expect(observed).not.toBeNull()
     expect(observed?.size).toBe(info.size)
     expect(observed?.mtimeMs).toBe(info.mtimeMs)
-    expect(observed?.fingerprint).toBe(`${info.mtimeMs}:${info.size}`)
   })
 
   it('returns null for a missing path', async () => {

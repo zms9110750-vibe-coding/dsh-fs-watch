@@ -30,8 +30,8 @@ class FakeProbe implements FileProbe {
 }
 
 /** Observation helper. */
-function observed(fingerprint: string, mtime: number): ObservedFile {
-  return { fingerprint, size: 1, mtimeMs: mtime }
+function observed(size: number, mtime: number = size): ObservedFile {
+  return { size, mtimeMs: mtime }
 }
 
 /** A fake agent with a session id. */
@@ -87,21 +87,21 @@ describe('turn scan: it records findings instead of injecting them', () => {
     const agent = agentOf()
 
     // First turn establishes the baseline silently.
-    const probe = new FakeProbe(new Map([['a.ts', observed('fp-a', 1000)]]))
+    const probe = new FakeProbe(new Map([['a.ts', observed(1, 1000)]]))
     await runTurn(optionsOf({ sessions, driver: new ScanDriver(probe) }), agent)
     expect(sessions.get('s1')?.pending.events).toEqual([])
 
     // Second turn sees a new file and a changed one.
     const next = new FakeProbe(new Map([
-      ['a.ts', observed('fp-a2', 2000)],
-      ['b.ts', observed('fp-b', 3000)],
+      ['a.ts', observed(2, 2000)],
+      ['b.ts', observed(3, 3000)],
     ]))
     await runTurn(optionsOf({ sessions, driver: new ScanDriver(next) }), agent)
 
     const state = sessions.get('s1')
     const expected: PendingEvent[] = [
-      { kind: 'changed', path: 'a.ts', origin: 'scan', before: { size: 1, mtimeMs: 1000 }, after: { size: 1, mtimeMs: 2000 } },
-      { kind: 'added', path: 'b.ts', origin: 'scan', before: null, after: { size: 1, mtimeMs: 3000 } },
+      { kind: 'changed', path: 'a.ts', origin: 'scan', before: { size: 1, mtimeMs: 1000 }, after: { size: 2, mtimeMs: 2000 } },
+      { kind: 'added', path: 'b.ts', origin: 'scan', before: null, after: { size: 3, mtimeMs: 3000 } },
     ]
     expect(state?.pending.events).toEqual(expected)
 
@@ -115,21 +115,21 @@ describe('turn scan: it records findings instead of injecting them', () => {
 
   it('updates state but records nothing when notifications are off', async () => {
     const sessions = new SessionStates()
-    await runTurn(optionsOf({ sessions, driver: new ScanDriver(new FakeProbe(new Map([['a.ts', observed('fp-a', 1)]]))) }))
+    await runTurn(optionsOf({ sessions, driver: new ScanDriver(new FakeProbe(new Map([['a.ts', observed(1, 1)]]))) }))
     await runTurn(optionsOf({
       sessions,
-      driver: new ScanDriver(new FakeProbe(new Map([['a.ts', observed('fp-a2', 2)]]))),
+      driver: new ScanDriver(new FakeProbe(new Map([['a.ts', observed(2, 2)]]))),
       notifyChanges: () => false,
     }))
     expect(sessions.get('s1')?.pending.events).toEqual([])
-    expect(sessions.get('s1')?.tracked.get('a.ts')?.fingerprint).toBe('fp-a2')
+    expect(sessions.get('s1')?.tracked.get('a.ts')?.mtimeMs).toBe(2)
   })
 
   it('does nothing when scanning is disabled', async () => {
     const sessions = new SessionStates()
     await runTurn(optionsOf({
       sessions,
-      driver: new ScanDriver(new FakeProbe(new Map([['a.ts', observed('fp-a', 1)]]))),
+      driver: new ScanDriver(new FakeProbe(new Map([['a.ts', observed(1, 1)]]))),
       enabled: () => false,
     }))
     expect(sessions.get('s1')).toBeUndefined()
@@ -139,7 +139,7 @@ describe('turn scan: it records findings instead of injecting them', () => {
     const sessions = new SessionStates()
     await runTurn(optionsOf({
       sessions,
-      driver: new ScanDriver(new FakeProbe(new Map([['a.ts', observed('fp-a', 1)]]))),
+      driver: new ScanDriver(new FakeProbe(new Map([['a.ts', observed(1, 1)]]))),
       persistence: { save: () => {}, takeFailure: () => '持久化已关闭' },
     }))
     expect(sessions.get('s1')?.notice).toBe('持久化已关闭')
@@ -155,9 +155,9 @@ describe('turn scan: mute flow', () => {
     const options = optionsOf({
       sessions,
       driver: new ScanDriver(new FakeProbe(new Map([
-        ['a.ts', observed('fp-a', 1)],
-        ['b.ts', observed('fp-b', 2)],
-        ['c.ts', observed('fp-c', 3)],
+        ['a.ts', observed(1, 1)],
+        ['b.ts', observed(2, 2)],
+        ['c.ts', observed(3, 3)],
       ]))),
       cap: () => 2,
       readRules: async () => rules.text,
@@ -185,9 +185,9 @@ describe('turn scan: mute flow', () => {
     await expect(runTurn(optionsOf({
       sessions,
       driver: new ScanDriver(new FakeProbe(new Map([
-        ['a.ts', observed('fp-a', 1)],
-        ['b.ts', observed('fp-b', 2)],
-        ['c.ts', observed('fp-c', 3)],
+        ['a.ts', observed(1, 1)],
+        ['b.ts', observed(2, 2)],
+        ['c.ts', observed(3, 3)],
       ]))),
       cap: () => 2,
       writeRules: async () => { throw new Error('read-only rule file') },

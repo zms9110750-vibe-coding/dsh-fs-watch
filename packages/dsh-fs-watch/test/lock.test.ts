@@ -219,9 +219,9 @@ describe('registerWriteLock (tools/execute wiring)', () => {
 describe('write alignment after a successful call', () => {
   it('refreshes the tracked observation and clears the unread mark', async () => {
     const state = stateWithUnread(['a.ts'])
-    state.tracked.set('a.ts', { fingerprint: 'old', size: 1, mtimeMs: 1 })
+    state.tracked.set('a.ts', { size: 1, mtimeMs: 1 })
     const probe = new StubProbe()
-    probe.observations.set('a.ts', { fingerprint: 'new', size: 5, mtimeMs: 7 })
+    probe.observations.set('a.ts', { size: 5, mtimeMs: 7 })
     // Lock switched off so the write proceeds; alignment must still run and
     // clear the mark, which is what keeps a write from locking itself out.
     const { listener } = capture({ state, probe, enabled: () => false })
@@ -230,14 +230,14 @@ describe('write alignment after a successful call', () => {
       () => Promise.resolve(passthrough),
     )
     expect(result).toBe(passthrough)
-    expect(state.tracked.get('a.ts')).toEqual({ fingerprint: 'new', size: 5, mtimeMs: 7 })
+    expect(state.tracked.get('a.ts')).toEqual({ size: 5, mtimeMs: 7 })
     expect(state.unread.has('a.ts')).toBe(false)
   })
 
   it('does not add an untracked path when auto tracking is off', async () => {
     const state = stateWithUnread([])
     const probe = new StubProbe()
-    probe.observations.set('b.ts', { fingerprint: 'fp-b', size: 2, mtimeMs: 2 })
+    probe.observations.set('b.ts', { size: 2, mtimeMs: 2 })
     const { listener } = capture({ state, probe, autoTrackWrite: () => false })
     await listener?.(
       { name: 'write', arguments: { file_path: 'b.ts' }, agent: agentOf('main') },
@@ -249,22 +249,22 @@ describe('write alignment after a successful call', () => {
 
   it('still refreshes a tracked path when auto tracking is off', async () => {
     const state = stateWithUnread([])
-    state.tracked.set('a.ts', { fingerprint: 'old', size: 1, mtimeMs: 1 })
+    state.tracked.set('a.ts', { size: 1, mtimeMs: 1 })
     const probe = new StubProbe()
-    probe.observations.set('a.ts', { fingerprint: 'new', size: 6, mtimeMs: 6 })
+    probe.observations.set('a.ts', { size: 6, mtimeMs: 6 })
     const { listener } = capture({ state, probe, autoTrackWrite: () => false })
     await listener?.(
       { name: 'write', arguments: { file_path: 'a.ts' }, agent: agentOf('main') },
       () => Promise.resolve(passthrough),
     )
-    expect(state.tracked.get('a.ts')?.fingerprint).toBe('new')
+    expect(state.tracked.get('a.ts')).toEqual({ size: 6, mtimeMs: 6 })
   })
 
   it('leaves state untouched when the call failed', async () => {
     const state = stateWithUnread([])
-    state.tracked.set('a.ts', { fingerprint: 'old', size: 1, mtimeMs: 1 })
+    state.tracked.set('a.ts', { size: 1, mtimeMs: 1 })
     const probe = new StubProbe()
-    probe.observations.set('a.ts', { fingerprint: 'new', size: 6, mtimeMs: 6 })
+    probe.observations.set('a.ts', { size: 6, mtimeMs: 6 })
     const failure: ToolExecutionResult = { isError: true, error: { message: 'boom' }, content: [] }
     const { listener } = capture({ state, probe })
     const result = await listener?.(
@@ -272,7 +272,7 @@ describe('write alignment after a successful call', () => {
       () => Promise.resolve(failure),
     )
     expect(result).toBe(failure)
-    expect(state.tracked.get('a.ts')?.fingerprint).toBe('old')
+    expect(state.tracked.get('a.ts')).toEqual({ size: 1, mtimeMs: 1 })
   })
 
   it('does not add a path whose observation is missing', async () => {

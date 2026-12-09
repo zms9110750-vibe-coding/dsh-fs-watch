@@ -29,7 +29,7 @@ export interface StoredState {
   readonly tracked: Map<string, ObservedFile>
   /** Restored unread paths. */
   readonly unread: ReadonlySet<string>
-  /** Rule fingerprint recorded with the state, when one was stored. */
+  /** Rule hash recorded with the state, when one was stored. */
   readonly ruleHash: string | undefined
 }
 
@@ -94,10 +94,9 @@ export class WatchStore {
       const size = row['size'] === null ? undefined : Number(row['size'])
       const mtimeMs = row['mtime'] === null ? undefined : Number(row['mtime'])
       // A row written without both facts cannot drive a notice; skip it rather
-      // than invent values. Only the node probe writes here, and its fingerprint
-      // is exactly `mtimeMs:size`, so it is rebuilt on load.
+      // than invent values.
       if (size === undefined || mtimeMs === undefined) continue
-      tracked.set(path, { fingerprint: `${mtimeMs}:${size}`, size, mtimeMs })
+      tracked.set(path, { size, mtimeMs })
     }
     const unread = new Set<string>()
     for (const row of this.db.prepare('SELECT path FROM unread WHERE session_id = ?').all(sessionId)) {

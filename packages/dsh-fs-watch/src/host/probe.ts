@@ -9,13 +9,13 @@
  * @module dsh-fs-watch/host/probe
  */
 
-/** What one observation of an existing file reports. */
+/**
+ * What one observation of an existing file reports.
+ *
+ * Change detection compares these two fields directly (`sameFact` in
+ * `host/state`), so there is no opaque digest to keep in sync with them.
+ */
 export interface ObservedFile {
-  /**
-   * Change detection fingerprint: any opaque value that tells two versions of
-   * the same file apart. The loop only compares it for equality.
-   */
-  readonly fingerprint: string
   /** Byte size, reported so a change notice can show the previous value. */
   readonly size: number
   /** Modification time in epoch milliseconds, kept for the same reason. */

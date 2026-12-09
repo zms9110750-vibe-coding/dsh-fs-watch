@@ -87,10 +87,10 @@ describe('SessionStates lifecycle', () => {
 describe('SessionStates restore', () => {
   it('adopts the stored state when the session is created', () => {
     const states = new SessionStates(silent, id => id === 's1'
-      ? { tracked: new Map([['a.ts', { fingerprint: 'fp-a', size: 1, mtimeMs: 1 }]]), unread: new Set(['a.ts']) }
+      ? { tracked: new Map([['a.ts', { size: 1, mtimeMs: 1 }]]), unread: new Set(['a.ts']) }
       : undefined)
     const state = states.ensure(agentOf('s1', '/w'))
-    expect(state?.tracked.get('a.ts')).toEqual({ fingerprint: 'fp-a', size: 1, mtimeMs: 1 })
+    expect(state?.tracked.get('a.ts')).toEqual({ size: 1, mtimeMs: 1 })
     expect(state?.unread.has('a.ts')).toBe(true)
   })
 

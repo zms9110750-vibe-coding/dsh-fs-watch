@@ -5,6 +5,7 @@ import {
   decideAdd,
   dedupeEvents,
 } from '../src/host/state'
+import { sameFact } from '../src/host/state'
 import type { PendingEvent } from '../src/host/state'
 
 describe('UnreadSet', () => {
@@ -87,7 +88,7 @@ describe('MatchBaseline', () => {
     expect(baseline.diffAdded(['/w/a.ts'])).toEqual([])
   })
 
-  it('becomes ready and remembers its fingerprints', () => {
+  it('becomes ready and remembers its rule hash', () => {
     const baseline = new MatchBaseline()
     baseline.reset(['/w/a.ts', '/w/b.ts'], 'h1')
     expect(baseline.ready).toBe(true)
@@ -95,7 +96,7 @@ describe('MatchBaseline', () => {
     expect(baseline.shouldCompare('h1')).toBe(true)
   })
 
-  it('refuses to compare under a different rule fingerprint', () => {
+  it('refuses to compare under a different rule hash', () => {
     const baseline = new MatchBaseline()
     baseline.reset(['/w/a.ts'], 'h1')
     expect(baseline.shouldCompare('h2')).toBe(false)
@@ -121,7 +122,7 @@ describe('MatchBaseline', () => {
     expect(baseline.diffAdded(['/w/a.ts', '/w/b.ts', '/w/c.ts'])).toEqual(['/w/c.ts'])
   })
 
-  it('keeps the fingerprint across an update', () => {
+  it('keeps the rule hash across an update', () => {
     const baseline = new MatchBaseline()
     baseline.reset(['/w/a.ts'], 'h1')
     baseline.update(['/w/b.ts'])
@@ -129,7 +130,7 @@ describe('MatchBaseline', () => {
     expect(baseline.shouldCompare('h1')).toBe(true)
   })
 
-  it('replaces both the hits and the fingerprint on reset', () => {
+  it('replaces both the hits and the rule hash on reset', () => {
     const baseline = new MatchBaseline()
     baseline.reset(['/w/a.ts'], 'h1')
     baseline.reset(['/w/b.ts'], 'h2')
@@ -200,5 +201,25 @@ describe('dedupeEvents', () => {
 
   it('returns an empty array for no input', () => {
     expect(dedupeEvents([])).toEqual([])
+  })
+})
+
+describe('sameFact', () => {
+  it('is true when size and modification time agree', () => {
+    expect(sameFact({ size: 1, mtimeMs: 2 }, { size: 1, mtimeMs: 2 })).toBe(true)
+  })
+
+  it('is false when the size differs', () => {
+    expect(sameFact({ size: 1, mtimeMs: 2 }, { size: 2, mtimeMs: 2 })).toBe(false)
+  })
+
+  it('is false when the modification time differs', () => {
+    expect(sameFact({ size: 1, mtimeMs: 2 }, { size: 1, mtimeMs: 3 })).toBe(false)
+  })
+
+  it('does not depend on key order or serialization', () => {
+    const left = { size: 1, mtimeMs: 2 }
+    const right = { mtimeMs: 2, size: 1 } as { size: number; mtimeMs: number }
+    expect(sameFact(left, right)).toBe(true)
   })
 })

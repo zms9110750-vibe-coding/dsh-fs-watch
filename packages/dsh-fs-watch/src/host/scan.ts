@@ -11,7 +11,7 @@
 
 import { createRuleMatcher } from '../shared/rule-matcher'
 import { hashRuleText } from '../shared/rules'
-import { decideAdd, dedupeEvents } from './state'
+import { decideAdd, dedupeEvents, sameFact } from './state'
 import type { MatchBaseline, PendingEvent } from './state'
 import type { FileFact } from '../shared/summary'
 import type { FileProbe, ObservedFile } from './probe'
@@ -56,7 +56,7 @@ function compareCodePoints(left: string, right: string): number {
 /**
  * Run one scan round.
  *
- * Order matters and is fixed here: match → fingerprint → compare → rewrite the
+ * Order matters and is fixed here: match → compare → rewrite the
  * baseline → observe every candidate → stop on the first addition the cap cannot
  * hold. The baseline is rewritten before observation on purpose: a crash after
  * this point may cost one round of "new file" reporting, never a duplicate storm.
@@ -76,11 +76,11 @@ export async function runScan(input: ScanInput): Promise<ScanResult> {
   const comparing = input.baseline.shouldCompare(ruleHash)
   const addedPaths = comparing ? new Set(input.baseline.diffAdded(current)) : new Set<string>()
   if (comparing) {
-    // Same rules: only the hit set moves; the fingerprint stays.
+    // Same rules: only the hit set moves; the recorded facts stay.
     input.baseline.update(current)
   } else {
     // First round, or the rules changed: rebuild silently by adopting this
-    // round as the baseline, fingerprint included. Without the fingerprint the
+    // round as the baseline, rule hash included. Without the hash the
     // next round would rebuild forever and never report anything.
     input.baseline.reset(current, ruleHash)
   }
@@ -105,7 +105,7 @@ export async function runScan(input: ScanInput): Promise<ScanResult> {
 
     if (previous !== undefined) {
       trackedAfter.set(path, observed)
-      if (previous.fingerprint !== observed.fingerprint) {
+      if (!sameFact(previous, observed)) {
         events.push({
           kind: 'changed',
           path,

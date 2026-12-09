@@ -1,5 +1,5 @@
 /**
- * Rule text canonicalization, fingerprinting, and workspace-relative path
+ * Rule text canonicalization, hashing, and workspace-relative path
  * derivation. Everything here is pure so the scan loop, the rule tool, and the
  * tests share exactly one definition of "the same rules" and "inside the
  * workspace".
@@ -47,7 +47,7 @@ export function normalizeRuleText(text: string): string {
 }
 
 /**
- * Stable fingerprint of the normalized rules. Two sessions with the same
+ * Stable hash of the normalized rules. Two sessions with the same
  * effective rules produce the same hash regardless of line endings or padding.
  * @param text - raw rule file contents.
  * @returns lowercase hex SHA-256.
