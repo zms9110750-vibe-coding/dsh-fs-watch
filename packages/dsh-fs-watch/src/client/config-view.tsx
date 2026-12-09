@@ -1,24 +1,24 @@
 /**
  * The plugin's configuration page: nine settings in three groups.
  *
- * Rendered into the plugin detail page's `plugins.row.config` seat, so the page
- * supplies the Host-backed form (`view`/`form` owner props) and this component
- * only draws rows and issues single-field writes. There is no save button:
- * switches, radios, and the slider write immediately; the rule editor and the
- * limit box commit on blur, because writing on every keystroke would either
- * fight the caret or send values the user is still typing.
+ * Rendered into the row's own configuration seat (`plugins.row.config`), so the
+ * Plugins page supplies the Host-backed form (`view`/`form` owner props) and this
+ * component only draws rows and issues single-field writes. Configuration lives
+ * here and not on the bundle page because the row has an enable switch: these
+ * settings belong to that one row, and they stop applying when it is turned off.
+ *
+ * There is no save button: switches, radios, and the slider write immediately; the
+ * rule editor and the limit box commit on blur, because writing on every keystroke
+ * would either fight the caret or send values the user is still typing.
  *
  * The `summary` view is the row's one-liner on the Plugins list; it must stay a
  * single line of text and never render controls.
  * @module dsh-fs-watch/client/config-view
  */
 
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
 import type { PluginConfigViewProps } from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
-import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
-import type { ConfigForm, ConfigFormSnapshot } from '@deepseek-ai/dsh-client-ui-settings/client'
-import type { ConfigPageForm } from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
 import {
   CONFIG_DEFAULTS,
   FIELD_GROUPS,
@@ -36,30 +36,14 @@ import { SerialCommitQueue } from './commit-queue'
 import { initialLimitState, limitReducer } from './limit-state'
 import type { LimitCommit, LimitEvent, LimitState } from './limit-state'
 
-/** The bundle package name, which is the bundle page's configuration seat key. */
-export const BUNDLE_ROW_ID = 'dsh-fs-watch'
-
 /**
  * Slot key of the row's configuration seat: the bundle package name plus the row
  * id its patch declares.
  *
- * Confirmed on a live page: the response was reached from the bundle page's
- * 「配置 文件监听」control, and the page addressed the seat by this key.
+ * Confirmed on a live page; the seat is reached from the bundle page's
+ * 「配置 文件监听」control, which opens the row.
  */
 export const CONFIG_VIEW_KEY = 'dsh-fs-watch#fs-watch'
-
-/**
- * Candidate settings namespace ids for this plugin's Config.
- *
- * `dsh-settings` records a namespace as the profile entry id
- * (`dsh-settings/src/index.ts:315`), and our patch row id is `fs-watch`; the
- * Plugins page also looks the form up by row id (`PluginManagerPage.tsx:1801`).
- * Both ids are watched, and the served one is used.
- */
-export const CONFIG_SETTINGS_NAMESPACE = 'dsh-fs-watch#fs-watch'
-
-/** Fallback namespace id: the profile entry id our patch declares. */
-export const CONFIG_SETTINGS_ENTRY_ID = 'fs-watch'
 
 /** The row's one-liner. */
 const SUMMARY_TEXT = '追踪工作区文件变动，变更时通知并锁定写入。'
@@ -68,74 +52,19 @@ const SUMMARY_TEXT = '追踪工作区文件变动，变更时通知并锁定写�
 type Errors = Partial<Record<FieldKey, string>>
 
 /**
- * Props of the shared view.
- *
- * The row seat supplies `form` as owner props. The bundle page's seat passes no
- * form, so the same component also accepts a `controller` the plugin created from
- * `ctx.configForms`, and derives the same `{ state, mutate }` shape from it.
- */
-export type ConfigViewProps = PluginConfigViewProps & {
-  /** Form controller the plugin owns, used when the seat passes no props form. */
-  readonly controller?: ConfigForm<Record<string, unknown>>
-}
-
-/** Snapshot used before the controller's first answer. */
-const LOADING_SNAPSHOT: ConfigFormSnapshot<Record<string, unknown>> = {
-  status: 'loading',
-  value: undefined,
-  base: undefined,
-  user: undefined,
-  revision: undefined,
-  writable: false,
-}
-
-/**
- * Resolve the form either seat needs.
- *
- * Hooks live here, so the component renders `ConfigViewPage` (which calls this)
- * only in page mode; the summary branch returns before any hook runs.
- * @param props - seat props plus the optional owned controller.
- * @returns the form to render, or `undefined` when neither source is available.
- */
-function useSeatForm(props: ConfigViewProps): ConfigPageForm | undefined {
-  const controller = props.controller
-  const subscribe = useMemo(
-    () => (listener: () => void) => controller?.subscribe(listener) ?? (() => {}),
-    [controller],
-  )
-  const getSnapshot = useMemo(
-    () => () => controller?.getSnapshot(),
-    [controller],
-  )
-  const snapshot = useSyncExternalStore(subscribe, getSnapshot)
-  if (props.form !== undefined) return props.form
-  if (controller === undefined) return undefined
-  return {
-    state: snapshot ?? LOADING_SNAPSHOT,
-    mutate: (ops, revision) => controller.mutate(ops, revision),
-  }
-}
-
-/**
  * The configuration page.
- * @param props - the seat's view selector, its form, and the optional owned controller.
+ * @param props - the seat's view selector and the Host-backed form.
  * @returns the page, or the row's one-liner in summary mode.
  */
-export function ConfigView(props: ConfigViewProps): JSX.Element {
+export function ConfigView(props: PluginConfigViewProps): JSX.Element {
   if (props.view === 'summary') return <span>{SUMMARY_TEXT}</span>
-  return <ConfigViewPage {...props} />
-}
-
-/** Page-mode entry: owns the hook so summary mode never calls one. */
-function ConfigViewPage(props: ConfigViewProps): JSX.Element {
-  const form = useSeatForm(props)
+  const form = props.form
   if (form === undefined) {
     return <div style={noticeStyle}>配置不可用：宿主没有提供本插件的设置命名空间。</div>
   }
   return <ConfigViewBody form={form} />
 }
 
-/** The page body, once a form is available. */
 function ConfigViewBody({ form }: { readonly form: NonNullable<PluginConfigViewProps['form']> }): JSX.Element {
   const values = readConfigValues(form.state.value)
   const [errors, setErrors] = useState<Errors>({})

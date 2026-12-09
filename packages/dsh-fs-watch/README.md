@@ -135,10 +135,16 @@ pnpm run smoke   # 导入 lib/index.mjs 校验导出与默认值，并检查 lib
 
 **未接线**
 
-- 无。配置页已注册在插件详情页的 `plugins.row.config` 座位（key `dsh-fs-watch#fs-watch`），三组九项，改动即时写回。
+- 无。配置视图只挂在**行页面**（`plugins.row.config`，key `dsh-fs-watch#fs-watch`），三组九项，改动即时写回。
+
+### 配置在哪
+
+入口是 **Plugins → 包含的组件 → 文件监听 → 〔配置 文件监听〕**。配置只放在行页面上，不放在包页面：这一行有启用开关，九项设置是「只对这一行有效」的，关掉这行之后它们不再生效；包页面只讲这个插件是什么（README / DETAIL）。
+
+包页面（`plugins.bundle.config`）**不注册任何配置视图**。
 
 **未验证**
 
 - 未在隔离 profile 里安装启动过；上面「已实现」的部分只通过了 `tsc`、单元测试与产物导入冒烟。
-- 配置页未在真实页面验证（布局、控件外观、写回后的重渲染），也依赖宿主为 `fs-watch` 条目提供设置命名空间。
+- 配置页已在真实页面的行配置入口确认渲染（三组八行）；控件交互与写回仍只经过单元测试与手验片段。
 - 逐条清单见 [docs/DETAIL.md](docs/DETAIL.md) 的「未验证」段；人工验收步骤见 [docs/VERIFY.md](docs/VERIFY.md)（尚未执行）。
