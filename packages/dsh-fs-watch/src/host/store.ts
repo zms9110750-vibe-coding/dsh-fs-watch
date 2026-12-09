@@ -92,11 +92,12 @@ export class WatchStore {
     for (const row of this.db.prepare('SELECT path, size, mtime FROM tracked WHERE session_id = ?').all(sessionId)) {
       const path = String(row['path'])
       const size = row['size'] === null ? undefined : Number(row['size'])
-      const mtime = row['mtime'] === null ? undefined : Number(row['mtime'])
-      // Only the node probe feeds this store, and its fingerprint is exactly
-      // `mtime:size`; the schema has no fingerprint column, so it is rebuilt.
-      const fingerprint = `${mtime ?? ''}:${size ?? ''}`
-      tracked.set(path, { fingerprint, ...size === undefined ? {} : { size }, ...mtime === undefined ? {} : { mtime } })
+      const mtimeMs = row['mtime'] === null ? undefined : Number(row['mtime'])
+      // A row written without both facts cannot drive a notice; skip it rather
+      // than invent values. Only the node probe writes here, and its fingerprint
+      // is exactly `mtimeMs:size`, so it is rebuilt on load.
+      if (size === undefined || mtimeMs === undefined) continue
+      tracked.set(path, { fingerprint: `${mtimeMs}:${size}`, size, mtimeMs })
     }
     const unread = new Set<string>()
     for (const row of this.db.prepare('SELECT path FROM unread WHERE session_id = ?').all(sessionId)) {
@@ -125,7 +126,7 @@ export class WatchStore {
     this.db.exec('BEGIN')
     try {
       for (const [path, observation] of state.tracked) {
-        insertTracked.run(sessionId, path, observation.size ?? null, observation.mtime ?? null)
+        insertTracked.run(sessionId, path, observation.size, observation.mtimeMs)
       }
       for (const path of unread) insertUnread.run(sessionId, path)
       for (const row of selectTracked.all(sessionId)) {

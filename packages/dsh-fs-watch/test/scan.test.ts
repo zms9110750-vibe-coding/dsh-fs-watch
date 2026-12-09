@@ -27,7 +27,7 @@ class FakeProbe implements FileProbe {
 
 /** One immutable observation. */
 function observed(fingerprint: string, size?: number): ObservedFile {
-  return size === undefined ? { fingerprint } : { fingerprint, size }
+  return { fingerprint, size: size ?? 1, mtimeMs: size ?? 1 }
 }
 
 /** Build the file map from `[path, observation]` pairs. */

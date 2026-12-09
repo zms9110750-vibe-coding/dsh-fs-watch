@@ -16,10 +16,10 @@ export interface ObservedFile {
    * the same file apart. The loop only compares it for equality.
    */
   readonly fingerprint: string
-  /** Byte size, when the adapter can report it. */
-  readonly size?: number
-  /** Modification time in epoch milliseconds; absent on seams that cannot report it. */
-  readonly mtime?: number
+  /** Byte size, reported so a change notice can show the previous value. */
+  readonly size: number
+  /** Modification time in epoch milliseconds, kept for the same reason. */
+  readonly mtimeMs: number
 }
 
 /** Source of file facts for one workspace. */

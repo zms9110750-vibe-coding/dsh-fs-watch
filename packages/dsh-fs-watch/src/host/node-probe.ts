@@ -55,7 +55,7 @@ export class NodeFileProbe implements FileProbe {
       return null
     }
     if (!info.isFile()) return null
-    return { fingerprint: `${info.mtimeMs}:${info.size}`, size: info.size, mtime: info.mtimeMs }
+    return { fingerprint: `${info.mtimeMs}:${info.size}`, size: info.size, mtimeMs: info.mtimeMs }
   }
 
   /**

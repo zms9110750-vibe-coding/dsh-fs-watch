@@ -18,11 +18,8 @@ import type { ChangeEvent } from './summary'
 export interface InjectionOptions {
   /** Absolute workspace root, used to render paths relative to it. */
   readonly workspaceRoot: string
-  /**
-   * Modification times in epoch milliseconds, keyed by the event's relative
-   * path. A missing entry omits that segment from the line.
-   */
-  readonly mtimes?: ReadonlyMap<string, number | undefined>
+  /** Reference instant for time formatting, epoch milliseconds; defaults to now. */
+  readonly now?: number
 }
 
 /**
@@ -36,16 +33,13 @@ export function renderInjection(
   options: InjectionOptions,
 ): string | null {
   if (events.length === 0) return null
-  const changes: ChangeEvent[] = events.map(event => {
-    const mtime = options.mtimes?.get(event.path)
-    return {
-      kind: event.kind,
-      // The event carries a workspace-relative path; the renderer derives the
-      // display form from an absolute one, so resolve against the root here.
-      path: resolve(options.workspaceRoot, event.path),
-      ...event.size === undefined ? {} : { size: event.size },
-      ...mtime === undefined ? {} : { mtime },
-    }
-  })
-  return summarizeChanges(changes, { workspaceRoot: options.workspaceRoot }).join('\n')
+  const changes: ChangeEvent[] = events.map(event => ({
+    kind: event.kind,
+    // The event carries a workspace-relative path; the renderer derives the
+    // display form from an absolute one, so resolve against the root here.
+    path: resolve(options.workspaceRoot, event.path),
+    before: event.before,
+    after: event.after,
+  }))
+  return summarizeChanges(changes, { workspaceRoot: options.workspaceRoot, now: options.now ?? Date.now() }).join('\n')
 }

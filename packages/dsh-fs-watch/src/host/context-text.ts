@@ -30,8 +30,8 @@ export type ContextState = Pick<SessionState, 'root' | 'pending' | 'notice'>
  * @param state - the session state to read.
  * @returns the text, or `''` when there is nothing to report.
  */
-export function readContextText(state: ContextState): string {
+export function readContextText(state: ContextState, now: number = Date.now()): string {
   return state.notice
-    ?? renderInjection(state.pending.events, { workspaceRoot: state.root, mtimes: state.pending.mtimes })
+    ?? renderInjection(state.pending.events, { workspaceRoot: state.root, now })
     ?? ''
 }

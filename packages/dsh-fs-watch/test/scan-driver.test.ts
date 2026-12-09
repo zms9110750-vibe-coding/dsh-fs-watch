@@ -24,7 +24,7 @@ class FakeProbe implements FileProbe {
 
 /** One immutable observation. */
 function observed(fingerprint: string, size = 1): ObservedFile {
-  return { fingerprint, size }
+  return { fingerprint, size, mtimeMs: 1 }
 }
 
 /** A session state with an empty baseline and no tracking. */
@@ -34,7 +34,7 @@ function stateOf(): SessionState {
     unread: new UnreadSet(),
     baseline: new MatchBaseline(),
     root: ROOT,
-    pending: { events: [], mtimes: new Map() },
+    pending: { events: [] },
     notice: null,
   }
 }

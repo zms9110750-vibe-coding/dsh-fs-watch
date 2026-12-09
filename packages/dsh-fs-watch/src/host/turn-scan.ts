@@ -102,7 +102,7 @@ export interface TurnScanOptions {
 function queueNotice(state: SessionState, text: string): void {
   state.notice = text
   // The notice outranks the round's change list, so the list is dropped.
-  state.pending = { events: [], mtimes: new Map() }
+  state.pending = { events: [] }
 }
 
 /**
@@ -154,15 +154,14 @@ export function registerTurnScan(ctx: Context, options: TurnScanOptions): () => 
       if (outcome.overflow) {
         await mute(sessionId, cap, state, options)
       } else if (outcome.events.length > 0 && options.notifyChanges()) {
-        // `removed` paths are already out of `tracked`, so they carry no time.
-        const mtimes = new Map<string, number | undefined>()
-        for (const event of outcome.events) mtimes.set(event.path, state.tracked.get(event.path)?.mtime)
-        state.pending = { events: [...outcome.events], mtimes }
+        // Both sides of every change are already on the event, so the notice can
+        // show the previous value next to the new one.
+        state.pending = { events: [...outcome.events] }
         state.notice = null
       } else {
         // Nothing to report this round: the previous findings stop applying, the
         // same way the harness clears its own runtime context.
-        state.pending = { events: [], mtimes: new Map() }
+        state.pending = { events: [] }
       }
 
       // One write per round, after every state change this round made.

@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import type { Context } from '@deepseek-ai/cordis'
 import { readContextText } from '../src/host/context-text'
+
+/** Reference instant used for every rendered time. */
+const NOW = new Date(2026, 0, 2, 3, 4, 5).getTime()
 import type { FileProbe, ObservedFile } from '../src/host/probe'
 import { ScanDriver } from '../src/host/scan-driver'
 import { SessionStates } from '../src/host/sessions'
@@ -28,7 +31,7 @@ class FakeProbe implements FileProbe {
 
 /** Observation helper. */
 function observed(fingerprint: string, mtime: number): ObservedFile {
-  return { fingerprint, size: 1, mtime }
+  return { fingerprint, size: 1, mtimeMs: mtime }
 }
 
 /** A fake agent with a session id. */
@@ -97,18 +100,16 @@ describe('turn scan: it records findings instead of injecting them', () => {
 
     const state = sessions.get('s1')
     const expected: PendingEvent[] = [
-      { kind: 'changed', path: 'a.ts', origin: 'scan', size: 1 },
-      { kind: 'added', path: 'b.ts', origin: 'scan', size: 1 },
+      { kind: 'changed', path: 'a.ts', origin: 'scan', before: { size: 1, mtimeMs: 1000 }, after: { size: 1, mtimeMs: 2000 } },
+      { kind: 'added', path: 'b.ts', origin: 'scan', before: null, after: { size: 1, mtimeMs: 3000 } },
     ]
     expect(state?.pending.events).toEqual(expected)
-    expect(state?.pending.mtimes.get('a.ts')).toBe(2000)
-    expect(state?.pending.mtimes.get('b.ts')).toBe(3000)
 
     // What the request would carry is exactly the renderer's output.
-    const carried = state === undefined ? '' : readContextText(state)
+    const carried = state === undefined ? '' : readContextText(state, NOW)
     expect(carried).toBe(renderInjection(expected, {
       workspaceRoot: ROOT,
-      mtimes: new Map<string, number | undefined>([['a.ts', 2000], ['b.ts', 3000]]),
+      now: NOW,
     }))
   })
 

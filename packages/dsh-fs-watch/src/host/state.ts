@@ -63,6 +63,8 @@ export class UnreadSet {
 }
 
 /** What one addition attempt does to the tracked set. */
+import type { FileFact } from '../shared/summary'
+
 export type AddOutcome = 'added' | 'duplicate' | 'overflow'
 
 /**
@@ -154,7 +156,7 @@ export class MatchBaseline {
 /** The three kinds of change the plugin reports. */
 export type EventChangeKind = 'added' | 'removed' | 'changed'
 
-/** One change waiting to be reported. */
+/** One change waiting to be reported, with both versions of the file. */
 export interface PendingEvent {
   /** Which kind of change this is. */
   readonly kind: EventChangeKind
@@ -162,8 +164,10 @@ export interface PendingEvent {
   readonly path: string
   /** Which source produced it. */
   readonly origin: 'scan' | 'report'
-  /** Byte size when the round observed one; a removed file has none. */
-  readonly size?: number
+  /** The version before the change; `null` for an addition. */
+  readonly before: FileFact | null
+  /** The version after the change; `null` for a removal. */
+  readonly after: FileFact | null
 }
 
 /** Code-point ordering, identical on every machine. */

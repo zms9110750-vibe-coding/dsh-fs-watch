@@ -18,22 +18,32 @@ import { workspaceRelative } from './rules'
 /** The three kinds of change the plugin reports. */
 export type ChangeKind = 'added' | 'removed' | 'changed'
 
-/** One detected change. Size and modification time may be absent. */
+/** One side of a change: size and modification time of one version of the file. */
+export interface FileFact {
+  /** Byte size. */
+  readonly size: number
+  /** Modification time in epoch milliseconds. */
+  readonly mtimeMs: number
+}
+
+/** One detected change, with both sides so the report can show what moved. */
 export interface ChangeEvent {
   /** Which kind of change this is. */
   readonly kind: ChangeKind
   /** Absolute path of the file. */
   readonly path: string
-  /** Byte size, when known. */
-  readonly size?: number
-  /** Modification time in epoch milliseconds, when known. */
-  readonly mtime?: number
+  /** The version before the change; `null` for an addition. */
+  readonly before: FileFact | null
+  /** The version after the change; `null` for a removal. */
+  readonly after: FileFact | null
 }
 
 /** Inputs that are not the events themselves. */
 export interface SummaryOptions {
   /** Workspace root, used to render paths and folders relative to it. */
   readonly workspaceRoot: string
+  /** Reference instant for time formatting, epoch milliseconds. */
+  readonly now: number
 }
 
 /** Word used for each kind in the rendered text. */
@@ -55,15 +65,26 @@ function pad(value: number): string {
 }
 
 /**
- * Render one epoch-millisecond timestamp in the session's local time as
- * `YYYY-MM-DD HH:mm:ss`.
- * @param mtime - epoch milliseconds.
- * @returns the formatted timestamp.
+ * Format one side's timestamp, at the precision the distance from now needs.
+ *
+ * Injection almost always carries minute-fresh events and the model already knows
+ * the current time from its own context, so a same-day event shows only the clock;
+ * an older one needs the date, and a different year needs the year.
+ * @param ms - the event's epoch milliseconds.
+ * @param now - the reference instant, epoch milliseconds.
+ * @returns `HH:mm:ss` today, `MM-DD HH:mm` this year, `YYYY-MM-DD HH:mm` otherwise.
  */
-export function formatChangeTime(mtime: number): string {
-  const date = new Date(mtime)
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
-    + ` ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`
+export function formatChangeTime(ms: number, now: number): string {
+  const date = new Date(ms)
+  const reference = new Date(now)
+  const clock = `${pad(date.getHours())}:${pad(date.getMinutes())}`
+  if (date.getFullYear() !== reference.getFullYear()) {
+    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${clock}`
+  }
+  if (date.getMonth() !== reference.getMonth() || date.getDate() !== reference.getDate()) {
+    return `${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${clock}`
+  }
+  return `${clock}:${pad(date.getSeconds())}`
 }
 
 /** Code-point ordering, so folder order is identical on every machine. */
@@ -103,14 +124,30 @@ function folderOf(workspaceRoot: string, path: string): string {
   return separator < 0 ? '.' : relative.slice(0, separator)
 }
 
-/** One event rendered as a single line. */
-function formatEventLine(event: ChangeEvent, workspaceRoot: string): string {
-  // `词 路径`, then two spaces before each optional segment; a missing segment
-  // leaves no gap behind.
-  const segments = [`${KIND_LABELS[event.kind]} ${displayPath(workspaceRoot, event.path)}`]
-  if (event.size !== undefined) segments.push(`${event.size}B`)
-  if (event.mtime !== undefined) segments.push(formatChangeTime(event.mtime))
-  return segments.join('  ')
+/** One side's size, or the word for a side that does not exist. */
+function sizeSide(fact: FileFact | null, missing: string): string {
+  return fact === null ? missing : `${fact.size}B`
+}
+
+/** One side's time, or the word for a side that does not exist. */
+function timeSide(fact: FileFact | null, missing: string, now: number): string {
+  return fact === null ? missing : formatChangeTime(fact.mtimeMs, now)
+}
+
+/**
+ * One event as a single line: `词 路径  旧->新  旧->新`.
+ *
+ * The columns are joined with two spaces; each cell is one comparison, so an
+ * addition reads `新增->31B` and a removal reads `21B->移除`.
+ * @param event - the change to render.
+ * @param workspaceRoot - session workspace root.
+ * @param now - reference instant for time formatting.
+ * @returns the line.
+ */
+function formatEventLine(event: ChangeEvent, workspaceRoot: string, now: number): string {
+  const sizes = `${sizeSide(event.before, '新增')}->${sizeSide(event.after, '移除')}`
+  const times = `${timeSide(event.before, '新增', now)}->${timeSide(event.after, '移除', now)}`
+  return [`${KIND_LABELS[event.kind]} ${displayPath(workspaceRoot, event.path)}`, sizes, times].join('  ')
 }
 
 /** Per-folder kind counts. */
@@ -176,7 +213,7 @@ function summarizeByFolder(events: readonly ChangeEvent[], workspaceRoot: string
 export function summarizeChanges(events: readonly ChangeEvent[], options: SummaryOptions): string[] {
   if (events.length === 0) return []
   if (events.length <= FOLDER_SUMMARY_THRESHOLD) {
-    return events.map(event => formatEventLine(event, options.workspaceRoot))
+    return events.map(event => formatEventLine(event, options.workspaceRoot, options.now))
   }
   return summarizeByFolder(events, options.workspaceRoot)
 }

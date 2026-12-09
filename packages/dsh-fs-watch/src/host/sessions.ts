@@ -26,8 +26,6 @@ import type { ObservedFile } from './probe'
 export interface PendingNotice {
   /** Events collected by the last round, in reporting order. */
   events: PendingEvent[]
-  /** Modification times keyed by relative path; `removed` paths carry none. */
-  mtimes: Map<string, number | undefined>
 }
 
 /** Everything one main session's scan owns. */
@@ -66,7 +64,7 @@ function emptyState(root: string): SessionState {
     unread: new UnreadSet(),
     baseline: new MatchBaseline(),
     root,
-    pending: { events: [], mtimes: new Map() },
+    pending: { events: [] },
     notice: null,
   }
 }

@@ -140,8 +140,8 @@ describe('MatchBaseline', () => {
 })
 
 describe('dedupeEvents', () => {
-  const scan = (path: string): PendingEvent => ({ kind: 'added', path, origin: 'scan' })
-  const report = (path: string): PendingEvent => ({ kind: 'added', path, origin: 'report' })
+  const scan = (path: string): PendingEvent => ({ kind: 'added', path, origin: 'scan', before: null, after: null })
+  const report = (path: string): PendingEvent => ({ kind: 'added', path, origin: 'report', before: null, after: null })
 
   it('keeps the scan event when both sources report the same path', () => {
     const deduped = dedupeEvents([scan('/w/a.ts'), report('/w/a.ts')])
@@ -156,16 +156,16 @@ describe('dedupeEvents', () => {
   })
 
   it('keeps the first event within one origin', () => {
-    const first = { kind: 'changed' as const, path: '/w/a.ts', origin: 'report' as const }
-    const second = { kind: 'removed' as const, path: '/w/a.ts', origin: 'report' as const }
+    const first = { kind: 'changed' as const, path: '/w/a.ts', origin: 'report' as const, before: null, after: null }
+    const second = { kind: 'removed' as const, path: '/w/a.ts', origin: 'report' as const, before: null, after: null }
     const deduped = dedupeEvents([first, second])
     expect(deduped).toHaveLength(1)
     expect(deduped[0]?.kind).toBe('changed')
   })
 
   it('keeps the first of two scan events', () => {
-    const first = { kind: 'added' as const, path: '/w/a.ts', origin: 'scan' as const }
-    const second = { kind: 'changed' as const, path: '/w/a.ts', origin: 'scan' as const }
+    const first = { kind: 'added' as const, path: '/w/a.ts', origin: 'scan' as const, before: null, after: null }
+    const second = { kind: 'changed' as const, path: '/w/a.ts', origin: 'scan' as const, before: null, after: null }
     const deduped = dedupeEvents([first, second])
     expect(deduped).toEqual([first])
   })

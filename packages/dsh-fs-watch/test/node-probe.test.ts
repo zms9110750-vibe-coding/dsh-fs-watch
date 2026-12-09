@@ -73,7 +73,7 @@ describe('NodeFileProbe.observe', () => {
     const observed = await probe.observe(root, 'src/b.ts')
     expect(observed).not.toBeNull()
     expect(observed?.size).toBe(info.size)
-    expect(observed?.mtime).toBe(info.mtimeMs)
+    expect(observed?.mtimeMs).toBe(info.mtimeMs)
     expect(observed?.fingerprint).toBe(`${info.mtimeMs}:${info.size}`)
   })
 

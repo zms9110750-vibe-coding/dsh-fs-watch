@@ -13,6 +13,7 @@ import { createRuleMatcher } from '../shared/rule-matcher'
 import { hashRuleText } from '../shared/rules'
 import { decideAdd, dedupeEvents } from './state'
 import type { MatchBaseline, PendingEvent } from './state'
+import type { FileFact } from '../shared/summary'
 import type { FileProbe, ObservedFile } from './probe'
 
 /** Everything one round needs. */
@@ -41,9 +42,9 @@ export interface ScanResult {
   readonly trackedAfter: Map<string, ObservedFile>
 }
 
-/** Spread one optional size into an event, so an absent value stays absent. */
-function decideSize(size: number | undefined): { size?: number } {
-  return size === undefined ? {} : { size }
+/** The reportable facts of one observation. */
+function factOf(file: ObservedFile): FileFact {
+  return { size: file.size, mtimeMs: file.mtimeMs }
 }
 /** Code-point ordering, identical on every machine. */
 function compareCodePoints(left: string, right: string): number {
@@ -96,7 +97,7 @@ export async function runScan(input: ScanInput): Promise<ScanResult> {
       // Gone: only a tracked path reports a removal; a path that merely appeared
       // in the listing and vanished before observation says nothing.
       if (previous !== undefined) {
-        events.push({ kind: 'removed', path, origin: 'scan' })
+        events.push({ kind: 'removed', path, origin: 'scan', before: factOf(previous), after: null })
         trackedAfter.delete(path)
       }
       continue
@@ -105,7 +106,13 @@ export async function runScan(input: ScanInput): Promise<ScanResult> {
     if (previous !== undefined) {
       trackedAfter.set(path, observed)
       if (previous.fingerprint !== observed.fingerprint) {
-        events.push({ kind: 'changed', path, origin: 'scan', ...decideSize(observed.size) })
+        events.push({
+          kind: 'changed',
+          path,
+          origin: 'scan',
+          before: factOf(previous),
+          after: factOf(observed),
+        })
       }
       continue
     }
@@ -119,7 +126,7 @@ export async function runScan(input: ScanInput): Promise<ScanResult> {
       return { events: dedupeEvents(events), overflow: true, trackedAfter }
     }
     trackedAfter.set(path, observed)
-    if (comparing) events.push({ kind: 'added', path, origin: 'scan', ...decideSize(observed.size) })
+    if (comparing) events.push({ kind: 'added', path, origin: 'scan', before: null, after: factOf(observed) })
   }
 
   return { events: dedupeEvents(events), overflow: false, trackedAfter }
