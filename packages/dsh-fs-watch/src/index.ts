@@ -22,6 +22,7 @@ import { ScanDriver } from './host/scan-driver'
 import { createFsWatchService } from './host/service'
 import { SessionStates } from './host/sessions'
 import { Persistence } from './host/store'
+import { registerReadTracking } from './host/read-track'
 import { registerSkillProviders } from './host/skill-providers'
 import { registerRuntimeContext } from './host/runtime-context'
 import { registerSystemPromptSection } from './host/system-prompt'
@@ -125,4 +126,13 @@ export function apply(ctx: Context, config: PluginConfig): void {
     autoTrackWrite: () => config.autoTrackWrite.get(),
     log,
   }), 'fs-watch write lock')
+
+  // The read side: a successful read is what releases the lock and refreshes the
+  // recorded facts; `autoTrackRead` decides whether a read also starts tracking.
+  ctx.effect(() => registerReadTracking(ctx, {
+    sessions,
+    probe,
+    autoTrackRead: () => config.autoTrackRead.get(),
+    log,
+  }), 'fs-watch read tracking')
 }
