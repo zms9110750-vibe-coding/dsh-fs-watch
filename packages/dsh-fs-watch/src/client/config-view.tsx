@@ -26,16 +26,15 @@ import {
   LIMIT_POSITIONS,
   TRACK_LIMIT_MAX,
   TRACK_LIMIT_MIN,
-  clampLimitOnBlur,
-  clampPosition,
-  limitFromPosition,
-  positionFromLimit,
   readConfigValues,
   setOperation,
+  WRITE_FAILED_TEXT,
   writeErrorText,
 } from './config-fields'
 import type { FieldKey } from './config-fields'
 import { SerialCommitQueue } from './commit-queue'
+import { initialLimitState, limitReducer } from './limit-state'
+import type { LimitCommit, LimitEvent, LimitState } from './limit-state'
 
 /** The bundle package name, which is the bundle page's configuration seat key. */
 export const BUNDLE_ROW_ID = 'dsh-fs-watch'
@@ -142,17 +141,11 @@ function ConfigViewBody({ form }: { readonly form: NonNullable<PluginConfigViewP
   const [errors, setErrors] = useState<Errors>({})
   const [ruleDraft, setRuleDraft] = useState<string | undefined>(undefined)
 
-  /** Write the limit field and report the outcome to its control. */
+  /** Write the limit field; the control's reducer owns the failure text. */
   const submitLimit = (value: number): Promise<boolean> =>
     form.mutate([setOperation('trackLimit', value)])
-      .then((accepted: boolean) => {
-        setErrors(previous => ({ ...previous, trackLimit: writeErrorText(accepted) }))
-        return accepted
-      })
-      .catch(() => {
-        setErrors(previous => ({ ...previous, trackLimit: writeErrorText(false) }))
-        return false
-      })
+      .then((accepted: boolean) => accepted)
+      .catch(() => false)
 
   /** Write one field and remember the row's failure, if any. */
   const write = (field: FieldKey, value: unknown): void => {
@@ -311,69 +304,72 @@ function LimitControl({ label, value, submit }: {
   readonly value: number
   readonly submit: (next: number) => Promise<boolean>
 }): JSX.Element {
-  const [position, setPosition] = useState<number | undefined>(undefined)
+  const [state, setState] = useState<LimitState>(() => initialLimitState(value))
   const [text, setText] = useState<string | undefined>(undefined)
-  const queue = useRef<SerialCommitQueue<number> | null>(null)
-  queue.current ??= new SerialCommitQueue<number>(next =>
-    submit(next).then((accepted) => {
-      // A refused write returns the control to the Host's value.
-      if (!accepted) setPosition(undefined)
+  const queue = useRef<SerialCommitQueue<LimitCommit> | null>(null)
+  queue.current ??= new SerialCommitQueue<LimitCommit>((entry) =>
+    submit(entry.next).then((accepted) => {
+      setState((previous) => {
+        if (!accepted) return limitReducer(previous, { type: 'commitRejected', error: WRITE_FAILED_TEXT }).state
+        // A newer edit is already queued behind this write: keep it authoritative
+        // and leave the field pending, so its own commit settles later.
+        if (previous.value !== entry.next) return previous
+        return limitReducer(previous, { type: 'commitSuccess' }).state
+      })
     }))
 
-  // A Host value that agrees with the dragged position ends the local override;
-  // while it disagrees, the local position wins so the thumb never jumps back.
-  useEffect(() => {
-    if (position !== undefined && limitFromPosition(position) === value) setPosition(undefined)
-  }, [position, value])
-
-  /** Commit the position the user released at. */
-  const commitPosition = (): void => {
-    const current = position
-    if (current === undefined) return
-    const next = limitFromPosition(current)
-    if (next === value) {
-      setPosition(undefined)
-      return
-    }
-    queue.current?.push(next)
+  /** Feed one event to the reducer and hand any commit it raises to the queue. */
+  const dispatch = (event: LimitEvent): void => {
+    const transition = limitReducer(state, event)
+    if (transition.commit !== undefined) queue.current?.push(transition.commit)
+    setState(transition.state)
   }
 
+  // Host snapshots are offered to the reducer, which ignores them while pending.
+  useEffect(() => {
+    dispatch({ type: 'remoteSnapshot', value })
+  }, [value])
+
   return (
-    <>
-      <input
-        type="range"
-        min={0}
-        max={LIMIT_POSITIONS}
-        step={1}
-        value={position ?? positionFromLimit(value)}
-        onChange={(event) => {
-          // Local only: the Host hears about this on release, never per pixel.
-          setPosition(clampPosition(Number(event.target.value)))
-        }}
-        onPointerUp={commitPosition}
-        onKeyUp={commitPosition}
-        onBlur={commitPosition}
-        style={sliderStyle}
-        aria-label={`${label}滑动条`}
-      />
-      <input
-        type="number"
-        min={TRACK_LIMIT_MIN}
-        max={TRACK_LIMIT_MAX}
-        step={1}
-        value={text ?? String(value)}
-        onChange={event => { setText(event.target.value) }}
-        onBlur={() => {
-          const draft = text
-          setText(undefined)
-          if (draft === undefined) return
-          const next = clampLimitOnBlur(draft, value)
-          if (next !== value) queue.current?.push(next)
-        }}
-        style={numberStyle}
-        aria-label={label}
-      />
-    </>
+    <div style={limitColumnStyle}>
+      <div style={controlRowStyle}>
+        <input
+          type="range"
+          min={0}
+          max={LIMIT_POSITIONS}
+          step={1}
+          value={state.position}
+          onChange={(event) => {
+            // Local only: the reducer stores the position and derives the value;
+            // nothing is written until release.
+            dispatch({ type: 'sliderInput', position: Number(event.target.value) })
+          }}
+          onPointerUp={() => dispatch({ type: 'sliderCommit' })}
+          onKeyUp={() => dispatch({ type: 'sliderCommit' })}
+          onBlur={() => dispatch({ type: 'sliderCommit' })}
+          style={sliderStyle}
+          aria-label={`${label}滑动条`}
+        />
+        <input
+          type="number"
+          min={TRACK_LIMIT_MIN}
+          max={TRACK_LIMIT_MAX}
+          step={1}
+          value={text ?? String(state.value)}
+          onChange={(event) => {
+            setText(event.target.value)
+            dispatch({ type: 'numberInput', raw: event.target.value })
+          }}
+          onBlur={() => {
+            setText(undefined)
+            dispatch({ type: 'numberCommit' })
+          }}
+          style={numberStyle}
+          aria-label={label}
+        />
+      </div>
+      {state.error === null ? null : <div style={errorStyle}>{state.error}</div>}
+    </div>
   )
 }
 /** Page stack. */
@@ -410,6 +406,8 @@ const textareaStyle: CSSProperties = {
   fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace', fontSize: 12, lineHeight: 1.5,
   padding: 8, borderRadius: 4, border: '1px solid rgba(128, 128, 128, 0.4)', background: 'transparent', color: 'inherit',
 }
+/** Slider + number box stacked with their failure line. */
+const limitColumnStyle: CSSProperties = { display: 'flex', flexDirection: 'column', alignItems: 'stretch', gap: 2, flex: '1 1 auto', minWidth: 0 }
 /** Slider takes the remaining width. */
 const sliderStyle: CSSProperties = { flex: '1 1 auto', minWidth: 0 }
 /** Number box keeps the value readable without a fixed pixel width. */
