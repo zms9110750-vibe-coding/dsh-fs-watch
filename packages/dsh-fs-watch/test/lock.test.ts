@@ -23,7 +23,14 @@ const ROOT = resolve('lock-fixture-root')
 function stateWithUnread(paths: readonly string[]): SessionState {
   const unread = new UnreadSet()
   for (const path of paths) unread.add(path)
-  return { tracked: new Map(), unread, baseline: new MatchBaseline(), root: ROOT }
+  return {
+    tracked: new Map(),
+    unread,
+    baseline: new MatchBaseline(),
+    root: ROOT,
+    pending: { events: [], mtimes: new Map() },
+    notice: null,
+  }
 }
 
 /** Fake agent with a session id. */

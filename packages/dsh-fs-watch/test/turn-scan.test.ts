@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import type { Context } from '@deepseek-ai/cordis'
+import { takeContextText } from '../src/host/context-text'
 import type { FileProbe, ObservedFile } from '../src/host/probe'
 import { ScanDriver } from '../src/host/scan-driver'
 import { SessionStates } from '../src/host/sessions'
@@ -30,16 +31,12 @@ function observed(fingerprint: string, mtime: number): ObservedFile {
   return { fingerprint, size: 1, mtime }
 }
 
-/** A fake agent that records injections. */
-function agentOf(injected: unknown[], behaviour?: (message: unknown) => void): Agent {
+/** A fake agent with a session id. */
+function agentOf(): Agent {
   return {
     id: 's1',
     session: { id: 's1', header: { cwd: ROOT, delegationDepth: 0 } },
     options: {},
-    inject: (message: unknown) => {
-      injected.push(message)
-      behaviour?.(message)
-    },
   } as unknown as Agent
 }
 
@@ -54,7 +51,7 @@ function capture(ctxRef: { listener?: (payload: { agent: Agent }) => Promise<voi
 }
 
 /** Run one turn with the given options. */
-async function runTurn(options: TurnScanOptions, agent: Agent): Promise<void> {
+async function runTurn(options: TurnScanOptions, agent: Agent = agentOf()): Promise<void> {
   const ref: { listener?: (payload: { agent: Agent }) => Promise<void> } = {}
   registerTurnScan(capture(ref), options)
   expect(ref.listener).toBeDefined()
@@ -74,28 +71,22 @@ function optionsOf(overrides: Partial<TurnScanOptions> & Pick<TurnScanOptions, '
   }
 }
 
-describe('turn scan: injection', () => {
-  it('says nothing when the round found nothing', async () => {
-    const injected: unknown[] = []
+describe('turn scan: it records findings instead of injecting them', () => {
+  it('leaves an empty round with nothing pending', async () => {
     const sessions = new SessionStates()
-    const agent = agentOf(injected)
-    const options = optionsOf({
-      sessions,
-      driver: new ScanDriver(new FakeProbe(new Map())),
-    })
-    await runTurn(options, agent)
-    expect(injected).toEqual([])
+    await runTurn(optionsOf({ sessions, driver: new ScanDriver(new FakeProbe(new Map())) }))
+    expect(sessions.get('s1')?.pending.events).toEqual([])
+    expect(sessions.get('s1')?.notice).toBeNull()
   })
 
-  it('injects the rendered change list with the fs-watch source', async () => {
-    const injected: Array<{ content: Array<{ text: string }>; source: { kind: string } }> = []
+  it('stores the round events and mtimes for the next request', async () => {
     const sessions = new SessionStates()
-    const agent = agentOf(injected)
+    const agent = agentOf()
 
     // First turn establishes the baseline silently.
     const probe = new FakeProbe(new Map([['a.ts', observed('fp-a', 1000)]]))
     await runTurn(optionsOf({ sessions, driver: new ScanDriver(probe) }), agent)
-    expect(injected).toEqual([])
+    expect(sessions.get('s1')?.pending.events).toEqual([])
 
     // Second turn sees a new file and a changed one.
     const next = new FakeProbe(new Map([
@@ -104,64 +95,62 @@ describe('turn scan: injection', () => {
     ]))
     await runTurn(optionsOf({ sessions, driver: new ScanDriver(next) }), agent)
 
-    const events: PendingEvent[] = [
+    const state = sessions.get('s1')
+    const expected: PendingEvent[] = [
       { kind: 'changed', path: 'a.ts', origin: 'scan' },
       { kind: 'added', path: 'b.ts', origin: 'scan' },
     ]
-    const expected = renderInjection(events, {
+    expect(state?.pending.events).toEqual(expected)
+    expect(state?.pending.mtimes.get('a.ts')).toBe(2000)
+    expect(state?.pending.mtimes.get('b.ts')).toBe(3000)
+
+    // What the request would carry is exactly the renderer's output. Read it
+    // before comparing: taking the text consumes it.
+    const carried = state === undefined ? '' : takeContextText(state)
+    expect(carried).toBe(renderInjection(expected, {
       workspaceRoot: ROOT,
       mtimes: new Map<string, number | undefined>([['a.ts', 2000], ['b.ts', 3000]]),
-    })
-    expect(injected).toHaveLength(1)
-    expect(injected[0]?.content.map(block => block.text).join('')).toBe(expected)
-    expect(injected[0]?.source.kind).toBe('fs-watch')
+    }))
   })
 
-  it('updates state but stays silent when notifications are off', async () => {
-    const injected: unknown[] = []
+  it('updates state but records nothing when notifications are off', async () => {
     const sessions = new SessionStates()
-    const agent = agentOf(injected)
-    await runTurn(optionsOf({ sessions, driver: new ScanDriver(new FakeProbe(new Map([['a.ts', observed('fp-a', 1)]]))) }), agent)
+    await runTurn(optionsOf({ sessions, driver: new ScanDriver(new FakeProbe(new Map([['a.ts', observed('fp-a', 1)]]))) }))
     await runTurn(optionsOf({
       sessions,
       driver: new ScanDriver(new FakeProbe(new Map([['a.ts', observed('fp-a2', 2)]]))),
       notifyChanges: () => false,
-    }), agent)
-    expect(injected).toEqual([])
+    }))
+    expect(sessions.get('s1')?.pending.events).toEqual([])
     expect(sessions.get('s1')?.tracked.get('a.ts')?.fingerprint).toBe('fp-a2')
   })
 
   it('does nothing when scanning is disabled', async () => {
-    const injected: unknown[] = []
     const sessions = new SessionStates()
     await runTurn(optionsOf({
       sessions,
       driver: new ScanDriver(new FakeProbe(new Map([['a.ts', observed('fp-a', 1)]]))),
       enabled: () => false,
-    }), agentOf(injected))
-    expect(injected).toEqual([])
+    }))
     expect(sessions.get('s1')).toBeUndefined()
   })
 
-  it('swallows an injection failure', async () => {
+  it('records a persistence failure as the notice', async () => {
     const sessions = new SessionStates()
-    const agent = agentOf([], () => { throw new Error('agent disposed') })
-    await runTurn(optionsOf({ sessions, driver: new ScanDriver(new FakeProbe(new Map([['a.ts', observed('fp-a', 1)]]))) }), agent)
-    await expect(runTurn(optionsOf({
+    await runTurn(optionsOf({
       sessions,
-      driver: new ScanDriver(new FakeProbe(new Map([['a.ts', observed('fp-a2', 2)]]))),
-    }), agent)).resolves.toBeUndefined()
+      driver: new ScanDriver(new FakeProbe(new Map([['a.ts', observed('fp-a', 1)]]))),
+      persistence: { save: () => {}, takeFailure: () => '持久化已关闭' },
+    }))
+    expect(sessions.get('s1')?.notice).toBe('持久化已关闭')
   })
 })
 
 describe('turn scan: mute flow', () => {
-  it('writes the mute rule before clearing both sets, then injects', async () => {
-    const injected: Array<{ content: Array<{ text: string }>; source: { kind: string } }> = []
+  it('writes the mute rule before clearing both sets, then records the notice', async () => {
     const sessions = new SessionStates()
-    const agent = agentOf(injected)
-    const observed0: { rules: string } = { rules: '**' }
-    const seen: Array<{ atWrite: number }> = []
-    let stateAtWrite: { tracked: number; unread: number } | undefined
+    const rules: { text: string } = { text: '**' }
+    const seen: Array<{ trackedAtWrite: number }> = []
 
     const options = optionsOf({
       sessions,
@@ -171,31 +160,28 @@ describe('turn scan: mute flow', () => {
         ['c.ts', observed('fp-c', 3)],
       ]))),
       cap: () => 2,
-      readRules: async () => observed0.rules,
-      writeRules: async (_id, rules) => {
+      readRules: async () => rules.text,
+      writeRules: async (_id, text) => {
         const state = sessions.get('s1')
-        stateAtWrite = { tracked: state?.tracked.size ?? -1, unread: state?.unread.size ?? -1 }
-        seen.push({ atWrite: stateAtWrite.tracked })
-        observed0.rules = rules
+        seen.push({ trackedAtWrite: state?.tracked.size ?? -1 })
+        rules.text = text
       },
     })
-    await runTurn(options, agent)
+    await runTurn(options)
 
-    expect(seen).toHaveLength(1)
-    expect(stateAtWrite?.tracked).toBe(2)
-    expect(observed0.rules).toBe('**\n!**')
+    expect(seen).toEqual([{ trackedAtWrite: 2 }])
+    expect(rules.text).toBe('**\n!**')
     const state = sessions.get('s1')
     expect(state?.tracked.size).toBe(0)
     expect(state?.unread.size).toBe(0)
-    expect(injected).toHaveLength(1)
-    expect(injected[0]?.content.map(block => block.text).join('')).toBe(renderOverLimitMessage(2))
-    expect(injected[0]?.source.kind).toBe('fs-watch')
+    expect(state?.notice).toBe(renderOverLimitMessage(2))
+    // The notice outranks the change list: nothing of this round is reported.
+    expect(state?.pending.events).toEqual([])
+    expect(state === undefined ? '' : takeContextText(state)).toBe(renderOverLimitMessage(2))
   })
 
   it('abandons the mute when the rule write fails', async () => {
-    const injected: unknown[] = []
     const sessions = new SessionStates()
-    const agent = agentOf(injected)
     await expect(runTurn(optionsOf({
       sessions,
       driver: new ScanDriver(new FakeProbe(new Map([
@@ -205,10 +191,11 @@ describe('turn scan: mute flow', () => {
       ]))),
       cap: () => 2,
       writeRules: async () => { throw new Error('read-only rule file') },
-    }), agent)).resolves.toBeUndefined()
+    }))).resolves.toBeUndefined()
 
     const state = sessions.get('s1')
     expect(state?.tracked.size).toBe(2)
-    expect(injected).toEqual([])
+    expect(state?.notice).toBeNull()
+    expect(state?.pending.events).toEqual([])
   })
 })

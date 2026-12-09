@@ -18,8 +18,17 @@ import type { Agent } from '@deepseek-ai/dsh-agent'
 import type { Session } from '@deepseek-ai/dsh-session'
 import { delegationDepthOf } from '@deepseek-ai/dsh-subagent'
 import { UnreadSet } from './state'
+import type { PendingEvent } from './state'
 import { MatchBaseline } from './state'
 import type { ObservedFile } from './probe'
+
+/** One round's findings waiting to be reported to the model. */
+export interface PendingNotice {
+  /** Events collected by the last round, in reporting order. */
+  events: PendingEvent[]
+  /** Modification times keyed by relative path; `removed` paths carry none. */
+  mtimes: Map<string, number | undefined>
+}
 
 /** Everything one main session's scan owns. */
 export interface SessionState {
@@ -31,6 +40,14 @@ export interface SessionState {
   readonly baseline: MatchBaseline
   /** Absolute workspace root of the owning session. */
   readonly root: string
+  /**
+   * Findings of the last round, reported by the next model request and then
+   * cleared. Kept here rather than injected when the scan runs, so the model
+   * reads them before it answers instead of after.
+   */
+  pending: PendingNotice
+  /** One-shot notice that outranks {@link pending}; `null` when there is none. */
+  notice: string | null
 }
 
 /** Where the registry reports skipped sessions. */
@@ -44,7 +61,14 @@ export interface SessionLog {
 
 /** Creates one empty state for a session. */
 function emptyState(root: string): SessionState {
-  return { tracked: new Map(), unread: new UnreadSet(), baseline: new MatchBaseline(), root }
+  return {
+    tracked: new Map(),
+    unread: new UnreadSet(),
+    baseline: new MatchBaseline(),
+    root,
+    pending: { events: [], mtimes: new Map() },
+    notice: null,
+  }
 }
 
 /** State a newly created session adopts from storage. */

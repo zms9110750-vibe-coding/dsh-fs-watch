@@ -19,22 +19,25 @@
  * The listener is awaited and sits on the turn-closing path; a turn kept open by
  * steering fires it again at the next closing attempt.
  *
+ * This listener never talks to the model. It only records what the round found in
+ * `state.pending` (or `state.notice`), and the runtime-context contribution reads
+ * and clears that before the next request — see `host/runtime-context.ts`. That
+ * ordering is what makes the change list appear while the model is answering
+ * rather than after it.
+ *
  * Two outcomes, in the design's fixed order:
  * - overflow → append the mute rule to the rule file, then clear both sets, then
- *   inject the explanation. Writing the rules first is what stops the next round
- *   from overflowing again; a failed write abandons the mute entirely so the
- *   state stays consistent with the rules on disk.
- * - ordinary changes → render and inject, unless notifications are off, in which
- *   case the state updates still happened and nothing is said.
+ *   record the explanation as the notice. Writing the rules first is what stops
+ *   the next round from overflowing again; a failed write abandons the mute
+ *   entirely so the state stays consistent with the rules on disk.
+ * - ordinary changes → record them, unless notifications are off, in which case
+ *   the state updates still happened and nothing is reported.
  * @module dsh-fs-watch/host/turn-scan
  */
 
 import type { Context } from '@deepseek-ai/cordis'
-import type { Agent } from '@deepseek-ai/dsh-agent'
-import { renderInjection } from '../shared/injection'
 import { renderOverLimitMessage } from '../shared/messages'
 import { withMuteRule } from '../shared/mute'
-import { fsWatchMessage } from './message-source'
 import type { ScanDriver } from './scan-driver'
 import type { SessionState, SessionStates } from './sessions'
 
@@ -92,27 +95,24 @@ export interface TurnScanOptions {
 }
 
 /**
- * Deliver one notice to the agent.
- *
- * The injection is the harness's own inbox path, so it lands in the transcript
- * like any other injected context and never wakes the driver.
- * @param agent - the agent whose turn just closed.
+ * Record one notice for the next request to report.
+ * @param state - the session state that will carry it.
  * @param text - the complete notice.
  */
-function injectNotice(agent: Agent, text: string): void {
-  agent.inject(fsWatchMessage(text))
+function queueNotice(state: SessionState, text: string): void {
+  state.notice = text
+  // The notice outranks the round's change list, so the list is dropped.
+  state.pending = { events: [], mtimes: new Map() }
 }
 
 /**
  * Run the mute flow: rules first, then state, then the notice.
- * @param agent - the agent that overflowed.
- * @param sessionId - its session id.
+ * @param sessionId - the overflowing session's id.
  * @param cap - the cap that was crossed.
  * @param state - the session state to clear.
  * @param options - rule access and logging.
  */
 async function mute(
-  agent: Agent,
   sessionId: string,
   cap: number,
   state: SessionState,
@@ -129,11 +129,7 @@ async function mute(
   }
   state.tracked.clear()
   state.unread.clear()
-  try {
-    injectNotice(agent, renderOverLimitMessage(cap))
-  } catch (error: unknown) {
-    options.log.debug(`fs-watch: cannot inject the over-limit notice for "${sessionId}": ${String(error)}`)
-  }
+  queueNotice(state, renderOverLimitMessage(cap))
 }
 
 /**
@@ -147,27 +143,29 @@ export function registerTurnScan(ctx: Context, options: TurnScanOptions): () => 
     if (!options.enabled()) return
     const sessionId = String(agent.id)
     const state = options.sessions.ensure(agent)
-    // A restore failure surfaces here, before the round has anything to report.
-    reportPersistenceFailure(agent, options, sessionId)
     if (state === undefined) return
+    // A restore failure surfaces here, before the round has anything to report.
+    reportPersistenceFailure(state, options, sessionId)
     try {
       const rules = await options.readRules(sessionId)
       const cap = options.cap()
       const outcome = await options.driver.runOnce(state, rules, cap)
 
       if (outcome.overflow) {
-        await mute(agent, sessionId, cap, state, options)
+        await mute(sessionId, cap, state, options)
       } else if (outcome.events.length > 0 && options.notifyChanges()) {
         // `removed` paths are already out of `tracked`, so they carry no time.
         const mtimes = new Map<string, number | undefined>()
         for (const event of outcome.events) mtimes.set(event.path, state.tracked.get(event.path)?.mtime)
-        const text = renderInjection(outcome.events, { workspaceRoot: state.root, mtimes })
-        if (text !== null) injectNotice(agent, text)
+        state.pending = { events: [...outcome.events], mtimes }
+      } else if (!options.notifyChanges()) {
+        // Nothing will be reported this round; do not carry an older round over.
+        state.pending = { events: [], mtimes: new Map() }
       }
 
       // One write per round, after every state change this round made.
       options.persistence?.save(sessionId, state)
-      reportPersistenceFailure(agent, options, sessionId)
+      reportPersistenceFailure(state, options, sessionId)
     } catch (error: unknown) {
       // A scan, injection, or persistence failure must never become a turn failure.
       options.log.debug(`fs-watch: scan failed for "${sessionId}": ${String(error)}`)
@@ -177,17 +175,17 @@ export function registerTurnScan(ctx: Context, options: TurnScanOptions): () => 
 }
 
 /**
- * Tell the agent once when persistence switched itself off.
- * @param agent - the agent whose turn is closing.
+ * Report once, through the next request, that persistence switched itself off.
+ * @param state - the session state that will carry the notice.
  * @param options - hook options carrying the persistence face.
  * @param sessionId - session id, for the log line.
  */
-function reportPersistenceFailure(agent: Agent, options: TurnScanOptions, sessionId: string): void {
+function reportPersistenceFailure(state: SessionState, options: TurnScanOptions, sessionId: string): void {
   const failure = options.persistence?.takeFailure()
   if (failure === undefined) return
   try {
-    injectNotice(agent, failure)
+    queueNotice(state, failure)
   } catch (error: unknown) {
-    options.log.debug(`fs-watch: cannot report the persistence failure for "${sessionId}": ${String(error)}`)
+    options.log.debug(`fs-watch: cannot queue the persistence failure for "${sessionId}": ${String(error)}`)
   }
 }

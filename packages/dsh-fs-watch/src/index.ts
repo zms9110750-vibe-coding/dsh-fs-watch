@@ -23,6 +23,7 @@ import { createFsWatchService } from './host/service'
 import { SessionStates } from './host/sessions'
 import { Persistence } from './host/store'
 import { registerSkillProviders } from './host/skill-providers'
+import { registerRuntimeContext } from './host/runtime-context'
 import { registerSystemPromptSection } from './host/system-prompt'
 import { registerTurnScan } from './host/turn-scan'
 import { clampTrackLimit } from './shared/limit'
@@ -40,7 +41,7 @@ export const name = 'fs-watch'
  * registry for the two entries. The host row stays inactive in a profile
  * without them instead of throwing during apply.
  */
-export const inject = ['tools', 'skills']
+export const inject = ['tools', 'skills', 'systemPrompt']
 
 /**
  * Compose the host-side pieces whose decisions are settled.
@@ -112,6 +113,10 @@ export function apply(ctx: Context, config: PluginConfig): void {
     log,
     persistence,
   }), 'fs-watch per-turn scan')
+
+  // Changes found at turn close are read by the next request from this context
+  // contribution, so the model sees them before answering instead of after.
+  ctx.effect(() => registerRuntimeContext(ctx, { sessions }), 'fs-watch runtime context')
 
   ctx.effect(() => registerWriteLock(ctx, {
     sessions,

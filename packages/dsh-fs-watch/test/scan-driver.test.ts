@@ -34,6 +34,8 @@ function stateOf(): SessionState {
     unread: new UnreadSet(),
     baseline: new MatchBaseline(),
     root: ROOT,
+    pending: { events: [], mtimes: new Map() },
+    notice: null,
   }
 }
 
