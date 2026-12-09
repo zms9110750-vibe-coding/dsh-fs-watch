@@ -19,15 +19,16 @@ import type { Context as ClientContext } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-api-gateway/client'
 import type {} from '@deepseek-ai/dsh-api-remotes/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
+import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import type {} from '@deepseek-ai/dsh-client-ui-slots'
 import { CONTRIBUTION, RULE_REMOTE_NAMESPACE } from './contribution'
-import { CONFIG_VIEW_KEY, ConfigView } from './config-view'
+import { BUNDLE_ROW_ID, CONFIG_SETTINGS_ENTRY_ID, CONFIG_SETTINGS_NAMESPACE, CONFIG_VIEW_KEY, ConfigView } from './config-view'
 import type { RuleRemoteFace } from './remote-face'
 import { RULE_PANEL_ID, RulePanel, RuleTitle } from './rule-panel'
 
 /** Services the browser half needs: the slots, the tab registry, and the Client Remote. */
-export const inject = ['slots', 'sidebarRightTabs', 'remote']
+export const inject = ['slots', 'sidebarRightTabs', 'remote', 'configForms']
 
 /** Client service key of the mounted namespace. */
 const NAMESPACE_SERVICE_KEY = `remote.${RULE_REMOTE_NAMESPACE}`
@@ -105,4 +106,21 @@ export function apply(ctx: ClientContext): void {
     { name: 'plugins.row.config', key: CONFIG_VIEW_KEY },
     ConfigView,
   )), 'fs-watch: configuration page')
+
+  // The bundle page's own configuration seat: same component, but this seat passes
+  // no form, so the plugin supplies the controller itself. `whileServed` is the
+  // Settings provider's supported way to wait for the Host namespace: it registers
+  // only while the namespace is actually served and hands back the served ids, so
+  // the page shows this section exactly when there is something to edit.
+  ctx.effect(() => ctx.configForms.whileServed(
+    [CONFIG_SETTINGS_NAMESPACE, CONFIG_SETTINGS_ENTRY_ID],
+    (served) => {
+      const namespace = served.has(CONFIG_SETTINGS_NAMESPACE) ? CONFIG_SETTINGS_NAMESPACE : CONFIG_SETTINGS_ENTRY_ID
+      const controller = ctx.configForms.get<Record<string, unknown>>(namespace)
+      return ctx.slots.inject('plugins.bundle.config', () => ctx.slots.register(
+        { name: 'plugins.bundle.config', key: BUNDLE_ROW_ID, inject: () => ({ controller }) },
+        ConfigView,
+      ))
+    },
+  ), 'fs-watch: bundle configuration page')
 }
