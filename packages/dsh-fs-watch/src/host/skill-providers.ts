@@ -6,12 +6,15 @@
  * `get()` runs on every load while the catalog only caches summaries.
  *
  * Names and descriptions are contracts: the system prompt and both error texts
- * name the skills, so they must not drift once published. The bodies are still
- * placeholders until configuration and the service are wired.
+ * name the skills, so they must not drift once published. Bodies are rendered per
+ * `get()` call from the values the caller hands in, so a load always shows the
+ * configuration that is in force at that moment.
  * @module dsh-fs-watch/host/skill-providers
  */
 
 import type { Context } from '@deepseek-ai/cordis'
+import type { MainSkillValues } from '../shared/skill-text'
+import { renderMainSkillText, renderToolsSkillText } from '../shared/skill-text'
 import type {
   SkillCandidate,
   SkillDefinition,
@@ -40,19 +43,13 @@ const MAIN_SKILL_DESCRIPTION = '文件监听插件：拦什么、九个配置各
 /** Tool-list skill routing description; named by error text A. */
 const TOOLS_SKILL_DESCRIPTION = '文件监听插件登记的三类工具：会自动追踪、会自动取消追踪、能解除写锁。'
 
-/** Placeholder body for the main skill; replaced once settings are readable here. */
-export const MAIN_SKILL_PLACEHOLDER = [
-  '# 文件监听',
-  '',
-  '（正文尚未实现：当前配置与恢复步骤将在配置接入后生成。）',
-].join('\n')
-
-/** Placeholder body for the tool list; replaced once the service is wired. */
-export const TOOLS_SKILL_PLACEHOLDER = [
-  '# 工具清单',
-  '',
-  '（正文尚未实现：三类工具名单将在对外服务接入后生成。）',
-].join('\n')
+/** No declared tools yet: every kind list is empty and only `read` releases a lock. */
+export const EMPTY_TOOL_GROUPS = {
+  track: [],
+  untrack: [],
+  unlock: [],
+  officialReadTool: 'read',
+} as const
 
 /** Locator carried from `list()` back into `get()`. */
 type SkillLocator = typeof MAIN_SKILL_NAME | typeof TOOLS_SKILL_NAME
@@ -80,15 +77,16 @@ const CANDIDATES: readonly (SkillCandidate & { readonly locator: SkillLocator })
 ]
 
 /**
- * Resolve one candidate into a complete definition.
+ * Render one candidate's body from the values in force right now.
  * @param candidate - the winning candidate produced by {@link CANDIDATES}.
+ * @param values - current settings, read on every call.
  * @returns the definition, or undefined for a foreign locator.
  */
-function definitionFor(candidate: SkillCandidate): SkillDefinition | undefined {
+function definitionFor(candidate: SkillCandidate, values: MainSkillValues): SkillDefinition | undefined {
   const content = candidate.locator === MAIN_SKILL_NAME
-    ? MAIN_SKILL_PLACEHOLDER
+    ? renderMainSkillText(values)
     : candidate.locator === TOOLS_SKILL_NAME
-      ? TOOLS_SKILL_PLACEHOLDER
+      ? renderToolsSkillText(EMPTY_TOOL_GROUPS)
       : undefined
   if (content === undefined) return undefined
   return {
@@ -101,15 +99,26 @@ function definitionFor(candidate: SkillCandidate): SkillDefinition | undefined {
   }
 }
 
+/** What the provider needs from the plugin. */
+export interface SkillProviderOptions {
+  /** Current settings; read on every `get()`, never captured once. */
+  readonly values: () => MainSkillValues
+}
+
 /**
  * Register the provider that serves both skills.
+ *
+ * `get()` renders from `options.values()` on every call, so a skill loaded after
+ * the user changed a setting shows the new value without a restart.
  * @param ctx - plugin context; the registration is an effect owned by it.
+ * @param options - reader of the current settings.
  * @returns the Cordis effect disposer.
  */
-export function registerSkillProviders(ctx: Context): () => void {
+export function registerSkillProviders(ctx: Context, options: SkillProviderOptions): () => void {
   return ctx.skills.registerProvider((): SkillProvider => ({
     name: SKILL_PROVIDER_NAME,
     list: (_options: SkillLookupOptions) => Promise.resolve(CANDIDATES),
-    get: (candidate: SkillCandidate, _options: SkillLookupOptions) => Promise.resolve(definitionFor(candidate)),
+    get: (candidate: SkillCandidate, _lookup: SkillLookupOptions) =>
+      Promise.resolve(definitionFor(candidate, options.values())),
   }))
 }

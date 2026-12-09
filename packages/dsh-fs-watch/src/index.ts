@@ -64,7 +64,21 @@ export function apply(ctx: Context, config: PluginConfig): void {
     writeRules: (sessionId, ruleText) => writeRuleText(sessionId, ruleText),
   }), 'fs-watch rule tool')
 
-  ctx.effect(() => registerSkillProviders(ctx), 'fs-watch skill providers')
+  // Skills render from the settings in force at load time, so the reader is passed
+  // in rather than the values: a provider built here must not freeze them.
+  ctx.effect(() => registerSkillProviders(ctx, {
+    values: () => ({
+      autoTrackWrite: config.autoTrackWrite.get(),
+      autoTrackRead: config.autoTrackRead.get(),
+      ruleMode: config.ruleMode.get(),
+      notifyChanges: config.notifyChanges.get(),
+      writeLock: config.writeLock.get(),
+      trackLimit: clampTrackLimit(config.trackLimit.get()),
+      persistState: config.persistState.get(),
+      initialRule: config.initialRule.get(),
+      userRulePanel: config.userRulePanel.get(),
+    }),
+  }), 'fs-watch skill providers')
 
   ctx.effect(() => registerSystemPromptSection(ctx), 'fs-watch system prompt')
 
