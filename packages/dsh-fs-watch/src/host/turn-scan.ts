@@ -158,8 +158,10 @@ export function registerTurnScan(ctx: Context, options: TurnScanOptions): () => 
         const mtimes = new Map<string, number | undefined>()
         for (const event of outcome.events) mtimes.set(event.path, state.tracked.get(event.path)?.mtime)
         state.pending = { events: [...outcome.events], mtimes }
-      } else if (!options.notifyChanges()) {
-        // Nothing will be reported this round; do not carry an older round over.
+        state.notice = null
+      } else {
+        // Nothing to report this round: the previous findings stop applying, the
+        // same way the harness clears its own runtime context.
         state.pending = { events: [], mtimes: new Map() }
       }
 

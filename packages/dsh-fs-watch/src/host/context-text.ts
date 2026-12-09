@@ -6,9 +6,13 @@
  * called from the system prompt's runtime-context provider, i.e. before each
  * request — turns it into text and clears it.
  *
- * Clearing on delivery is deliberate: a notice is reported once. The cost is that
- * a failed request retry does not carry it again; the loop re-reads contexts per
- * attempt, and the text is already spent.
+ * Reading is non-destructive on purpose. The loop re-applies every accepted
+ * context provider at request admission (`refreshContext`, agent.ts:452) and
+ * replaces the pre-step snapshot with the refreshed one before appending it
+ * (`agent.ts:470-483`), so a provider that consumed its text on the first render
+ * would hand the model an empty snapshot and the notice would never arrive.
+ * Keeping the text stable also lets the loop's own section comparison deduplicate
+ * it: the same list produces no new message on later requests.
  * @module dsh-fs-watch/host/context-text
  */
 
@@ -19,19 +23,15 @@ import type { SessionState } from './sessions'
 export type ContextState = Pick<SessionState, 'root' | 'pending' | 'notice'>
 
 /**
- * Take the text to report, clearing what it consumed.
+ * Read the text to report. Does not clear: the next scan replaces it.
  *
  * A notice (over-limit, persistence switched off) outranks the change list: one
  * block carries one of them, never both.
- * @param state - the session state to read and clear.
+ * @param state - the session state to read.
  * @returns the text, or `''` when there is nothing to report.
  */
-export function takeContextText(state: ContextState): string {
-  const text = state.notice
+export function readContextText(state: ContextState): string {
+  return state.notice
     ?? renderInjection(state.pending.events, { workspaceRoot: state.root, mtimes: state.pending.mtimes })
     ?? ''
-  if (text.length === 0) return ''
-  state.notice = null
-  state.pending = { events: [], mtimes: new Map() }
-  return text
 }

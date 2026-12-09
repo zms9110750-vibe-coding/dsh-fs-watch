@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import type { Context } from '@deepseek-ai/cordis'
-import { takeContextText } from '../src/host/context-text'
+import { readContextText } from '../src/host/context-text'
 import type { FileProbe, ObservedFile } from '../src/host/probe'
 import { ScanDriver } from '../src/host/scan-driver'
 import { SessionStates } from '../src/host/sessions'
@@ -104,9 +104,8 @@ describe('turn scan: it records findings instead of injecting them', () => {
     expect(state?.pending.mtimes.get('a.ts')).toBe(2000)
     expect(state?.pending.mtimes.get('b.ts')).toBe(3000)
 
-    // What the request would carry is exactly the renderer's output. Read it
-    // before comparing: taking the text consumes it.
-    const carried = state === undefined ? '' : takeContextText(state)
+    // What the request would carry is exactly the renderer's output.
+    const carried = state === undefined ? '' : readContextText(state)
     expect(carried).toBe(renderInjection(expected, {
       workspaceRoot: ROOT,
       mtimes: new Map<string, number | undefined>([['a.ts', 2000], ['b.ts', 3000]]),
@@ -177,7 +176,7 @@ describe('turn scan: mute flow', () => {
     expect(state?.notice).toBe(renderOverLimitMessage(2))
     // The notice outranks the change list: nothing of this round is reported.
     expect(state?.pending.events).toEqual([])
-    expect(state === undefined ? '' : takeContextText(state)).toBe(renderOverLimitMessage(2))
+    expect(state === undefined ? '' : readContextText(state)).toBe(renderOverLimitMessage(2))
   })
 
   it('abandons the mute when the rule write fails', async () => {

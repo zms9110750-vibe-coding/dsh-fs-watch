@@ -15,7 +15,7 @@
 
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-agent'
-import { takeContextText } from './context-text'
+import { readContextText } from './context-text'
 import type { SessionStates } from './sessions'
 
 /** Context name; unique within its layer. */
@@ -45,7 +45,7 @@ export function registerRuntimeContext(ctx: Context, options: RuntimeContextOpti
       const agent = assembly.agent
       if (agent === undefined) return ''
       const state = options.sessions.get(String(agent.id))
-      return state === undefined ? '' : takeContextText(state)
+      return state === undefined ? '' : readContextText(state)
     },
   })
 }
