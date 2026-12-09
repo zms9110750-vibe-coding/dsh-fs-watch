@@ -13,7 +13,7 @@
  * @module dsh-fs-watch/client/config-view
  */
 
-import { useMemo, useState, useSyncExternalStore } from 'react'
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { CSSProperties } from 'react'
 import type { PluginConfigViewProps } from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
@@ -23,16 +23,19 @@ import {
   CONFIG_DEFAULTS,
   FIELD_GROUPS,
   INITIAL_RULE_NOTE,
+  LIMIT_POSITIONS,
   TRACK_LIMIT_MAX,
   TRACK_LIMIT_MIN,
   clampLimitOnBlur,
-  limitToSlider,
+  clampPosition,
+  limitFromPosition,
+  positionFromLimit,
   readConfigValues,
   setOperation,
-  sliderToLimit,
   writeErrorText,
 } from './config-fields'
 import type { FieldKey } from './config-fields'
+import { SerialCommitQueue } from './commit-queue'
 
 /** The bundle package name, which is the bundle page's configuration seat key. */
 export const BUNDLE_ROW_ID = 'dsh-fs-watch'
@@ -138,7 +141,18 @@ function ConfigViewBody({ form }: { readonly form: NonNullable<PluginConfigViewP
   const values = readConfigValues(form.state.value)
   const [errors, setErrors] = useState<Errors>({})
   const [ruleDraft, setRuleDraft] = useState<string | undefined>(undefined)
-  const [limitDraft, setLimitDraft] = useState<string | undefined>(undefined)
+
+  /** Write the limit field and report the outcome to its control. */
+  const submitLimit = (value: number): Promise<boolean> =>
+    form.mutate([setOperation('trackLimit', value)])
+      .then((accepted: boolean) => {
+        setErrors(previous => ({ ...previous, trackLimit: writeErrorText(accepted) }))
+        return accepted
+      })
+      .catch(() => {
+        setErrors(previous => ({ ...previous, trackLimit: writeErrorText(false) }))
+        return false
+      })
 
   /** Write one field and remember the row's failure, if any. */
   const write = (field: FieldKey, value: unknown): void => {
@@ -253,37 +267,7 @@ function ConfigViewBody({ form }: { readonly form: NonNullable<PluginConfigViewP
                       {footnote(field.key, field.description)}
                     </div>
                     <div style={controlRowStyle}>
-                      <input
-                        type="range"
-                        min={TRACK_LIMIT_MIN}
-                        max={TRACK_LIMIT_MAX}
-                        step={1}
-                        value={limitToSlider(values.trackLimit)}
-                        onChange={(event) => {
-                          const next = sliderToLimit(Number(event.target.value))
-                          setLimitDraft(undefined)
-                          write('trackLimit', next)
-                        }}
-                        style={sliderStyle}
-                        aria-label={`${field.label}滑动条`}
-                      />
-                      <input
-                        type="number"
-                        min={TRACK_LIMIT_MIN}
-                        max={TRACK_LIMIT_MAX}
-                        step={1}
-                        value={limitDraft ?? String(values.trackLimit)}
-                        onChange={event => { setLimitDraft(event.target.value) }}
-                        onBlur={() => {
-                          const draft = limitDraft
-                          setLimitDraft(undefined)
-                          if (draft === undefined) return
-                          const next = clampLimitOnBlur(draft, values.trackLimit)
-                          if (next !== values.trackLimit) write('trackLimit', next)
-                        }}
-                        style={numberStyle}
-                        aria-label={field.label}
-                      />
+                      <LimitControl label={field.label} value={values.trackLimit} submit={submitLimit} />
                     </div>
                   </div>
                 )
@@ -313,6 +297,85 @@ function ConfigViewBody({ form }: { readonly form: NonNullable<PluginConfigViewP
   )
 }
 
+/**
+ * Slider and number box for the tracking cap.
+ *
+ * The range input reports every pixel of a drag, so a write per report would
+ * queue dozens of Host mutations and stall the page. While the user moves it this
+ * control keeps its own position and sends nothing; the release (pointer up, key
+ * up, or blur as the fallback) commits once through a serialized queue, so a fast
+ * drag still lands on the value the user stopped at.
+ */
+function LimitControl({ label, value, submit }: {
+  readonly label: string
+  readonly value: number
+  readonly submit: (next: number) => Promise<boolean>
+}): JSX.Element {
+  const [position, setPosition] = useState<number | undefined>(undefined)
+  const [text, setText] = useState<string | undefined>(undefined)
+  const queue = useRef<SerialCommitQueue<number> | null>(null)
+  queue.current ??= new SerialCommitQueue<number>(next =>
+    submit(next).then((accepted) => {
+      // A refused write returns the control to the Host's value.
+      if (!accepted) setPosition(undefined)
+    }))
+
+  // A Host value that agrees with the dragged position ends the local override;
+  // while it disagrees, the local position wins so the thumb never jumps back.
+  useEffect(() => {
+    if (position !== undefined && limitFromPosition(position) === value) setPosition(undefined)
+  }, [position, value])
+
+  /** Commit the position the user released at. */
+  const commitPosition = (): void => {
+    const current = position
+    if (current === undefined) return
+    const next = limitFromPosition(current)
+    if (next === value) {
+      setPosition(undefined)
+      return
+    }
+    queue.current?.push(next)
+  }
+
+  return (
+    <>
+      <input
+        type="range"
+        min={0}
+        max={LIMIT_POSITIONS}
+        step={1}
+        value={position ?? positionFromLimit(value)}
+        onChange={(event) => {
+          // Local only: the Host hears about this on release, never per pixel.
+          setPosition(clampPosition(Number(event.target.value)))
+        }}
+        onPointerUp={commitPosition}
+        onKeyUp={commitPosition}
+        onBlur={commitPosition}
+        style={sliderStyle}
+        aria-label={`${label}滑动条`}
+      />
+      <input
+        type="number"
+        min={TRACK_LIMIT_MIN}
+        max={TRACK_LIMIT_MAX}
+        step={1}
+        value={text ?? String(value)}
+        onChange={event => { setText(event.target.value) }}
+        onBlur={() => {
+          const draft = text
+          setText(undefined)
+          if (draft === undefined) return
+          const next = clampLimitOnBlur(draft, value)
+          if (next !== value) queue.current?.push(next)
+        }}
+        style={numberStyle}
+        aria-label={label}
+      />
+    </>
+  )
+}
 /** Page stack. */
 const pageStyle: CSSProperties = { display: 'flex', flexDirection: 'column', gap: 12, padding: '4px 0' }
 /** One titled group. */

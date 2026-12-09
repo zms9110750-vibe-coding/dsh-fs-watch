@@ -6,11 +6,13 @@ import {
   TRACK_LIMIT_MAX,
   TRACK_LIMIT_MIN,
   WRITE_FAILED_TEXT,
+  LIMIT_POSITIONS,
   clampLimitOnBlur,
-  limitToSlider,
+  clampPosition,
+  limitFromPosition,
+  positionFromLimit,
   readConfigValues,
   setOperation,
-  sliderToLimit,
   writeErrorText,
 } from '../src/client/config-fields'
 
@@ -115,23 +117,35 @@ describe('clampLimitOnBlur', () => {
   })
 })
 
-describe('slider and number box stay in step', () => {
-  it('maps a slider position to a clamped integer', () => {
-    expect(sliderToLimit(2048)).toBe(2048)
-    expect(sliderToLimit(2048.4)).toBe(2048)
-    expect(sliderToLimit(0)).toBe(TRACK_LIMIT_MIN)
-    expect(sliderToLimit(Number.POSITIVE_INFINITY)).toBe(CONFIG_DEFAULTS.trackLimit)
+describe('logarithmic slider mapping', () => {
+  it('puts the midpoint at the geometric mean of the bounds', () => {
+    // √(16 × 4096) = 256: half the travel is half the exponent.
+    expect(limitFromPosition(500)).toBe(256)
+    expect(positionFromLimit(256)).toBe(500)
   })
 
-  it('maps a stored value back to the slider', () => {
-    expect(limitToSlider(4096)).toBe(4096)
-    expect(limitToSlider(1)).toBe(TRACK_LIMIT_MIN)
+  it('maps the ends exactly', () => {
+    expect(limitFromPosition(0)).toBe(TRACK_LIMIT_MIN)
+    expect(limitFromPosition(LIMIT_POSITIONS)).toBe(TRACK_LIMIT_MAX)
+    expect(positionFromLimit(TRACK_LIMIT_MIN)).toBe(0)
+    expect(positionFromLimit(TRACK_LIMIT_MAX)).toBe(LIMIT_POSITIONS)
   })
 
-  it('is stable through a round trip', () => {
-    for (const value of [16, 512, 1024, 4096]) {
-      expect(sliderToLimit(limitToSlider(value))).toBe(value)
+  it('round-trips every power of two on the scale', () => {
+    for (const value of [16, 32, 64, 128, 256, 512, 1024, 2048, 4096]) {
+      expect(limitFromPosition(positionFromLimit(value))).toBe(value)
     }
+  })
+
+  it('clamps positions outside the track', () => {
+    expect(clampPosition(-5)).toBe(0)
+    expect(clampPosition(LIMIT_POSITIONS + 5)).toBe(LIMIT_POSITIONS)
+    expect(clampPosition(Number.NaN)).toBe(0)
+  })
+
+  it('clamps values outside the range when mapping back', () => {
+    expect(positionFromLimit(1)).toBe(0)
+    expect(positionFromLimit(99999)).toBe(LIMIT_POSITIONS)
   })
 })
 

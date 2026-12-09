@@ -156,23 +156,44 @@ export function clampLimitOnBlur(text: string, current: number): number {
   return Math.min(TRACK_LIMIT_MAX, Math.max(TRACK_LIMIT_MIN, parsed))
 }
 
-/**
- * Value produced by dragging the slider.
- * @param sliderValue - the slider's numeric value.
- * @returns an integer within the accepted range.
- */
-export function sliderToLimit(sliderValue: number): number {
-  if (!Number.isFinite(sliderValue)) return CONFIG_DEFAULTS.trackLimit
-  return Math.min(TRACK_LIMIT_MAX, Math.max(TRACK_LIMIT_MIN, Math.round(sliderValue)))
+/** Number of slider positions; the track is logarithmic, not linear in value. */
+export const LIMIT_POSITIONS = 1000
+
+/** Natural log of the smallest accepted cap. */
+const LOG_MIN = Math.log(TRACK_LIMIT_MIN)
+
+/** Natural log of the largest accepted cap. */
+const LOG_MAX = Math.log(TRACK_LIMIT_MAX)
+
+/** Clamp a raw slider position to the track. */
+export function clampPosition(position: number): number {
+  if (!Number.isFinite(position)) return 0
+  return Math.min(LIMIT_POSITIONS, Math.max(0, Math.round(position)))
 }
 
 /**
- * Slider position for a stored value; the two controls always agree.
- * @param limit - the stored limit.
- * @returns the slider's numeric value.
+ * Value at one slider position.
+ *
+ * The track is logarithmic so the middle of the slider is the geometric mean of
+ * the bounds (√(16·4096) = 256); a linear track would spend most of its length on
+ * values nobody picks.
+ * @param position - slider position, clamped to 0–{@link LIMIT_POSITIONS}.
+ * @returns an integer within the accepted range.
  */
-export function limitToSlider(limit: number): number {
-  return sliderToLimit(limit)
+export function limitFromPosition(position: number): number {
+  const p = clampPosition(position)
+  const value = Math.exp(LOG_MIN + (LOG_MAX - LOG_MIN) * (p / LIMIT_POSITIONS))
+  return Math.min(TRACK_LIMIT_MAX, Math.max(TRACK_LIMIT_MIN, Math.round(value)))
+}
+
+/**
+ * Slider position for one stored value.
+ * @param limit - the stored limit, clamped to the accepted range.
+ * @returns the slider position, 0–{@link LIMIT_POSITIONS}.
+ */
+export function positionFromLimit(limit: number): number {
+  const value = Math.min(TRACK_LIMIT_MAX, Math.max(TRACK_LIMIT_MIN, limit))
+  return Math.round(((Math.log(value) - LOG_MIN) / (LOG_MAX - LOG_MIN)) * LIMIT_POSITIONS)
 }
 
 /** One write operation, shaped for `ConfigPageForm.mutate`. */
