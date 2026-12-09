@@ -43,6 +43,7 @@ export function renderInjection(
       // The event carries a workspace-relative path; the renderer derives the
       // display form from an absolute one, so resolve against the root here.
       path: resolve(options.workspaceRoot, event.path),
+      ...event.size === undefined ? {} : { size: event.size },
       ...mtime === undefined ? {} : { mtime },
     }
   })

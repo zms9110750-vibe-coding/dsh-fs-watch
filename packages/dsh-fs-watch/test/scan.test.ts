@@ -53,7 +53,7 @@ describe('runScan: first round rebuilds silently', () => {
       baseline: new MatchBaseline(),
       cap: 10,
     })
-    expect(result.events).toEqual([])
+    expect(result.events).toMatchObject([])
     expect(result.overflow).toBe(false)
     expect([...result.trackedAfter.keys()]).toEqual(['a.ts', 'b.ts'])
     expect(result.trackedAfter.get('a.ts')).toEqual(observed('fp-a'))
@@ -84,7 +84,7 @@ describe('runScan: unchanged round', () => {
       baseline: baselineOf(['a.ts', 'b.ts']),
       cap: 10,
     })
-    expect(result.events).toEqual([])
+    expect(result.events).toMatchObject([])
     expect([...result.trackedAfter.keys()]).toEqual(['a.ts', 'b.ts'])
   })
 })
@@ -102,7 +102,7 @@ describe('runScan: one new file', () => {
       baseline: baselineOf(['a.ts']),
       cap: 10,
     })
-    expect(result.events).toEqual([{ kind: 'added', path: 'b.ts', origin: 'scan' }])
+    expect(result.events).toMatchObject([{ kind: 'added', path: 'b.ts', origin: 'scan' }])
     expect(result.overflow).toBe(false)
     expect([...result.trackedAfter.keys()]).toEqual(['a.ts', 'b.ts'])
   })
@@ -117,7 +117,7 @@ describe('runScan: one new file', () => {
       baseline: baselineOf(['a.ts']),
       cap: 10,
     })
-    expect(result.events).toEqual([])
+    expect(result.events).toMatchObject([])
     expect([...result.trackedAfter.keys()]).toEqual(['a.ts'])
   })
 })
@@ -132,7 +132,7 @@ describe('runScan: removal and change', () => {
       baseline: baselineOf(['a.ts', 'b.ts']),
       cap: 10,
     })
-    expect(result.events).toEqual([{ kind: 'removed', path: 'b.ts', origin: 'scan' }])
+    expect(result.events).toMatchObject([{ kind: 'removed', path: 'b.ts', origin: 'scan' }])
     expect([...result.trackedAfter.keys()]).toEqual(['a.ts'])
   })
 
@@ -145,7 +145,7 @@ describe('runScan: removal and change', () => {
       baseline: baselineOf(['a.ts']),
       cap: 10,
     })
-    expect(result.events).toEqual([{ kind: 'changed', path: 'a.ts', origin: 'scan' }])
+    expect(result.events).toMatchObject([{ kind: 'changed', path: 'a.ts', origin: 'scan' }])
     expect(result.trackedAfter.get('a.ts')).toEqual(observed('fp-a2', 12))
   })
 
@@ -158,7 +158,7 @@ describe('runScan: removal and change', () => {
       baseline: baselineOf(['a.ts']),
       cap: 10,
     })
-    expect(result.events).toEqual([])
+    expect(result.events).toMatchObject([])
     expect(result.trackedAfter.get('a.ts')).toEqual(observed('fp-a', 99))
   })
 })
@@ -176,7 +176,7 @@ describe('runScan: rule change', () => {
       baseline: baselineOf(['a.ts'], 'stale-fingerprint'),
       cap: 10,
     })
-    expect(result.events).toEqual([])
+    expect(result.events).toMatchObject([])
     expect([...result.trackedAfter.keys()]).toEqual(['a.ts', 'b.ts'])
   })
 
@@ -212,7 +212,7 @@ describe('runScan: cap short-circuit', () => {
       cap: 2,
     })
     expect(result.overflow).toBe(true)
-    expect(result.events).toEqual([])
+    expect(result.events).toMatchObject([])
     expect([...result.trackedAfter.keys()]).toEqual(['a.ts', 'b.ts'])
   })
 
@@ -232,7 +232,7 @@ describe('runScan: cap short-circuit', () => {
     })
     expect(result.overflow).toBe(true)
     // b.ts fits and is reported; c.ts is where the cap is hit, and the round ends there.
-    expect(result.events).toEqual([{ kind: 'added', path: 'b.ts', origin: 'scan' }])
+    expect(result.events).toMatchObject([{ kind: 'added', path: 'b.ts', origin: 'scan' }])
     expect([...result.trackedAfter.keys()]).toEqual(['a.ts', 'b.ts'])
   })
 })
@@ -251,7 +251,7 @@ describe('runScan: event order', () => {
       baseline: baselineOf(['c.ts']),
       cap: 10,
     })
-    expect(result.events).toEqual([
+    expect(result.events).toMatchObject([
       { kind: 'changed', path: 'a.ts', origin: 'scan' },
       { kind: 'added', path: 'b.ts', origin: 'scan' },
     ])

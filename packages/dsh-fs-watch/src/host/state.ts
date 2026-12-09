@@ -162,6 +162,8 @@ export interface PendingEvent {
   readonly path: string
   /** Which source produced it. */
   readonly origin: 'scan' | 'report'
+  /** Byte size when the round observed one; a removed file has none. */
+  readonly size?: number
 }
 
 /** Code-point ordering, identical on every machine. */

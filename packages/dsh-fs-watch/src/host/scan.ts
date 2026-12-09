@@ -41,6 +41,10 @@ export interface ScanResult {
   readonly trackedAfter: Map<string, ObservedFile>
 }
 
+/** Spread one optional size into an event, so an absent value stays absent. */
+function decideSize(size: number | undefined): { size?: number } {
+  return size === undefined ? {} : { size }
+}
 /** Code-point ordering, identical on every machine. */
 function compareCodePoints(left: string, right: string): number {
   if (left < right) return -1
@@ -100,7 +104,9 @@ export async function runScan(input: ScanInput): Promise<ScanResult> {
 
     if (previous !== undefined) {
       trackedAfter.set(path, observed)
-      if (previous.fingerprint !== observed.fingerprint) events.push({ kind: 'changed', path, origin: 'scan' })
+      if (previous.fingerprint !== observed.fingerprint) {
+        events.push({ kind: 'changed', path, origin: 'scan', ...decideSize(observed.size) })
+      }
       continue
     }
 
@@ -113,7 +119,7 @@ export async function runScan(input: ScanInput): Promise<ScanResult> {
       return { events: dedupeEvents(events), overflow: true, trackedAfter }
     }
     trackedAfter.set(path, observed)
-    if (comparing) events.push({ kind: 'added', path, origin: 'scan' })
+    if (comparing) events.push({ kind: 'added', path, origin: 'scan', ...decideSize(observed.size) })
   }
 
   return { events: dedupeEvents(events), overflow: false, trackedAfter }

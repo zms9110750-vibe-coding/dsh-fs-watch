@@ -97,8 +97,8 @@ describe('turn scan: it records findings instead of injecting them', () => {
 
     const state = sessions.get('s1')
     const expected: PendingEvent[] = [
-      { kind: 'changed', path: 'a.ts', origin: 'scan' },
-      { kind: 'added', path: 'b.ts', origin: 'scan' },
+      { kind: 'changed', path: 'a.ts', origin: 'scan', size: 1 },
+      { kind: 'added', path: 'b.ts', origin: 'scan', size: 1 },
     ]
     expect(state?.pending.events).toEqual(expected)
     expect(state?.pending.mtimes.get('a.ts')).toBe(2000)

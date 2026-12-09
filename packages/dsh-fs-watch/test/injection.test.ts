@@ -6,8 +6,8 @@ import type { PendingEvent } from '../src/host/state'
 const ROOT = resolve('fixture-root')
 
 /** One scan-origin event. */
-function event(kind: PendingEvent['kind'], path: string): PendingEvent {
-  return { kind, path, origin: 'scan' }
+function event(kind: PendingEvent['kind'], path: string, size?: number): PendingEvent {
+  return { kind, path, origin: 'scan', ...size === undefined ? {} : { size } }
 }
 
 /** Local-time epoch so the expected timestamp is timezone-independent. */
@@ -28,6 +28,38 @@ describe('renderInjection', () => {
       '新增 a.ts  2026-01-02 03:04:05',
       '更改 b.ts  2026-01-02 03:04:05',
     ].join('\n'))
+  })
+
+  it('renders the observed size in bytes on a changed line', () => {
+    const text = renderInjection([event('changed', 'a.ts', 12)], {
+      workspaceRoot: ROOT,
+      mtimes: new Map<string, number | undefined>([['a.ts', T]]),
+    })
+    expect(text).toBe('更改 a.ts  12B  2026-01-02 03:04:05')
+  })
+
+  it('leaves no size segment for a removal and no double space', () => {
+    const text = renderInjection([event('removed', 'a.ts')], {
+      workspaceRoot: ROOT,
+      mtimes: new Map<string, number | undefined>([['a.ts', undefined]]),
+    })
+    expect(text).toBe('移除 a.ts')
+    expect(text).not.toContain('  ')
+    expect(text).not.toContain('B')
+  })
+
+  it('keeps the folder summary free of sizes', () => {
+    const events: PendingEvent[] = [
+      event('added', 'src/a.ts', 10),
+      event('changed', 'src/b.ts', 20),
+      event('changed', 'src/c.ts', 30),
+      event('removed', 'docs/x.md'),
+      event('removed', 'docs/y.md'),
+      event('changed', 'docs/z.md', 40),
+    ]
+    const text = renderInjection(events, { workspaceRoot: ROOT })
+    expect(text).not.toContain('B')
+    expect(text?.split('\n')[0]).toBe('监听变化过多。1 新增，2 移除，3 更改。')
   })
 
   it('renders nested paths relative to the workspace', () => {
