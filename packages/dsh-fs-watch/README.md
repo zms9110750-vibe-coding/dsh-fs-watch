@@ -61,6 +61,29 @@
 
 出厂第四行是 `!**/.*/**`。开头那个 `**/` 是必要的：含分隔符的模式会被锚定在规则文件所在层，写成 `!.*/**` 只能排到根下的点目录；加上 `**/` 后，任意深度的点目录（`.git/`、`src/.hidden/`、`a/.b/`）都不纳入，而点文件本身（如 `.env`）不受影响。
 
+## 变更注入
+
+注入是一条**独立的上下文记录**，不是聊天消息。插件用 `ctx.systemPrompt.context({ name: 'fs-watch', order: 900, interpolate: false, text })` 注册一个具名 section；agent loop 在**构造请求之前**把所有注册的 context 合成一条 `user` 消息（`source = { kind: 'runtime-context', form: 'snapshot', sections }`），先 `session.append('user/message', …)`，再 `buildRequest`。
+
+因此：
+
+- 它不挂在用户消息上，也不挂在助手消息上，是一条独立记录，**位置在助手回答之前**。
+- 我们的内容是其中一个具名 section（`fs-watch`），与 `working-directory:current`、`sandbox:policy`、`harness:source` 等并列；展开这一条时按 section 名区分。
+- 去重由 loop 做（sections 深度比较）：内容没变不产生新消息。插件只负责「每轮扫描替换待发内容」。
+- `text` 在**一次请求里会被调用多次**（组装一次，之后每次请求尝试前 `refreshContext` 再一次），所以它必须**只读、不消费**待发内容。若在 `text` 里清空，刷新后的快照会覆盖掉刚注入的内容，模型最终看到的是「先前快照不再适用」。
+
+内容一行一条，三列：
+
+```
+更改 a.ts  21B->31B  02:19:20->02:45:11
+新增 b.ts  新增->31B  新增->02:19:20
+移除 c.ts  21B->移除  02:18:20->移除
+```
+
+- **路径**：工作区内为相对路径。
+- **大小**：`旧->新`，缺失一侧写「新增」或「移除」。
+- **时间**：同上；精度按距离现在取——同一天 `HH:mm:ss`，同一年 `MM-DD HH:mm`，跨年 `YYYY-MM-DD HH:mm`。修改时间以**整数毫秒**存储（`Math.trunc`，不是 round/floor）。
+- 超过 5 条按文件夹汇总，先一行合计、再每个文件夹一行；汇总里不列大小与时间。
 ## 状态持久化
 
 默认关。开启后追踪状态写进插件自己的数据库：`<DSH 主目录>/fs-watch/watch.db`，用 Node 内置的 `node:sqlite`，`journal_mode = wal`。**不经过存储枢纽、不需要在 profile 里配置任何后端或路由。**
@@ -115,23 +138,22 @@ pnpm run smoke   # 导入 lib/index.mjs 校验导出与默认值，并检查 lib
 
 ## 当前实现状态
 
-**已实现（尚未在真实 DSH 里跑通验证）**
+**已实现，且在隔离 profile 的真机会话里验过加载链路与主要行为**（逐条证据见 [docs/VERIFY.md](docs/VERIFY.md)）：
 
 - 九项配置的 schema 与 volatile 引用；出厂值如上表。
 - 会话规则文件：按会话 id 的路径解析、惰性创建、原样读写；规则文本的规范化与 SHA-256 哈希。
 - 规则匹配封装：逐行独立 + 最后命中者胜；拒绝绝对路径输入。
 - 每回合扫盘（`agent/turn-stopping`，每 turn 一次、边界提交前）：`node:fs` 探针（不跟随符号链接）、主会话状态、变更比对、上限短路。
-- 变更注入：≤5 条逐条、>5 条按文件夹汇总；`notifyChanges` 关时只更新状态不说话。
+- 变更注入：`systemPrompt.context` 注册的 `fs-watch` section，每轮扫描替换待发内容，由 loop 合成一条 runtime-context 快照，位置在回答之前。
 - 静音流程：先用 `!**` 收窄规则并写盘，再清空两个集合，最后注入说明；写规则失败则整体放弃。
-- 写锁：`tools/execute` 上拦 `write` / `edit` 的 `file_path`，命中未读路径时返回逐字拒绝文案且不派发工具本体；写成功后对齐快照并解除未读。
+- 写锁：`tools/execute` 上拦 `write` / `edit` 的 `file_path`，命中未读路径时返回逐字拒绝文案且不派发工具本体；写成功后对齐快照并解除未读；**读侧的 `read` / `read_image` 成功一次即解除该路径的未读**。
 - 状态持久化：自开 `node:sqlite`（`<DSH 主目录>/fs-watch/watch.db`，WAL），每轮一个事务；失败即降级并向对话说明。
 - `fs_watch_rule` 工具：`{ action: 'get' | 'set', rules? }` → `{ rules, matched }`；`matched` 仍恒为 `-1`（未接命中数统计）。
-- 两个技能条目：`dsh-fs-watch`、`dsh-fs-watch-tools`。正文仍是占位。
+- 两个技能条目：`dsh-fs-watch`（正文按当前九项配置现算）、`dsh-fs-watch-tools`（三类工具声明，目前为空集合，只有官方 `read` 能解锁）。
 - 系统提示词段：按 agent 注册，`name: 'fs-watch'`、`order: 900`。
 - 对外服务 `fsWatch`：方法签名已定义，**调用会抛未实现**。
 - 右侧栏「追踪规则」面板：读、失焦自动保存、静音提示与「删掉并恢复」；不显示任何扫描结果。
 - 宿主 `fsWatchRule` Remote 服务（`getRule` / `setRule`）与浏览器端 descriptor 挂载。
-
 
 **未接线**
 
@@ -145,6 +167,10 @@ pnpm run smoke   # 导入 lib/index.mjs 校验导出与默认值，并检查 lib
 
 **未验证**
 
-- 未在隔离 profile 里安装启动过；上面「已实现」的部分只通过了 `tsc`、单元测试与产物导入冒烟。
-- 配置页已在真实页面的行配置入口确认渲染（三组八行）；控件交互与写回仍只经过单元测试与手验片段。
-- 逐条清单见 [docs/DETAIL.md](docs/DETAIL.md) 的「未验证」段；人工验收步骤见 [docs/VERIFY.md](docs/VERIFY.md)（尚未执行）。
+- 删除事件（`移除`）在真机上渲染出来的样子。
+- 超过 5 条时的文件夹汇总在真机上的样子。
+- 持久化失败降级（库打不开时注入的那句说明）的实际观感。
+- 静默之后「改规则恢复」的完整流程。
+- 子会话跳过在真机上的表现。
+
+细节与已验证据见 [docs/VERIFY.md](docs/VERIFY.md)。
