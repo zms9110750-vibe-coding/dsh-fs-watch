@@ -33,6 +33,21 @@ function codeOf(error: unknown): string | undefined {
     : undefined
 }
 
+/**
+ * Map one stat result to the facts the loop compares.
+ *
+ * `mtimeMs` is truncated to whole milliseconds: a filesystem may report finer
+ * resolution, but sub-millisecond differences tell "did it change" nothing and
+ * would otherwise be carried through storage as floats. Truncation is used rather
+ * than rounding because it only discards the fraction, with no dependence on a
+ * particular rounding convention.
+ * @param info - the minimum a stat result must provide.
+ * @returns the observation.
+ */
+export function factsOf(info: { readonly size: number; readonly mtimeMs: number }): ObservedFile {
+  return { size: info.size, mtimeMs: Math.trunc(info.mtimeMs) }
+}
+
 /** FileProbe implementation over `node:fs`. */
 export class NodeFileProbe implements FileProbe {
   /**
@@ -55,7 +70,7 @@ export class NodeFileProbe implements FileProbe {
       return null
     }
     if (!info.isFile()) return null
-    return { size: info.size, mtimeMs: info.mtimeMs }
+    return factsOf(info)
   }
 
   /**

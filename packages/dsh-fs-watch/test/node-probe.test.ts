@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, rm, stat, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { NodeFileProbe } from '../src/host/node-probe'
+import { NodeFileProbe, factsOf } from '../src/host/node-probe'
 
 let root = ''
 let logs: string[] = []
@@ -73,7 +73,7 @@ describe('NodeFileProbe.observe', () => {
     const observed = await probe.observe(root, 'src/b.ts')
     expect(observed).not.toBeNull()
     expect(observed?.size).toBe(info.size)
-    expect(observed?.mtimeMs).toBe(info.mtimeMs)
+    expect(observed?.mtimeMs).toBe(Math.trunc(info.mtimeMs))
   })
 
   it('returns null for a missing path', async () => {
@@ -91,5 +91,21 @@ describe('NodeFileProbe.observe', () => {
 
   it('returns null instead of throwing when the root does not exist', async () => {
     expect(await probe.observe(join(root, 'no-such-dir'), 'a.ts')).toBeNull()
+  })
+})
+
+describe('factsOf', () => {
+  it('truncates a fractional modification time instead of rounding it', () => {
+    // .999 is chosen so truncation and rounding disagree: 1706 vs 1707.
+    const info = { size: 71, mtimeMs: 1796845201706.999 }
+    expect(factsOf(info)).toEqual({ size: 71, mtimeMs: 1796845201706 })
+  })
+
+  it('keeps an already integral value unchanged', () => {
+    expect(factsOf({ size: 1, mtimeMs: 1700000000000 })).toEqual({ size: 1, mtimeMs: 1700000000000 })
+  })
+
+  it('drops a half millisecond downward, as truncation does', () => {
+    expect(factsOf({ size: 1, mtimeMs: 10.5 }).mtimeMs).toBe(10)
   })
 })

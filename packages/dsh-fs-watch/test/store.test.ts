@@ -3,7 +3,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { MatchBaseline, UnreadSet } from '../src/host/state'
+import { MatchBaseline, UnreadSet, sameFact } from '../src/host/state'
 import type { SavableState } from '../src/host/store'
 import { PERSIST_FAILED_MESSAGE, Persistence, WatchStore } from '../src/host/store'
 import { watchDbPath } from '../src/host/paths'
@@ -46,6 +46,16 @@ describe('WatchStore', () => {
     expect([...loaded.tracked.entries()]).toEqual([['a.ts', { size: 1, mtimeMs: 2 }]])
     expect([...loaded.unread]).toEqual(['a.ts'])
     expect(loaded.ruleHash).toBe('hash-1')
+    store.close()
+  })
+
+  it('round-trips a modification time unchanged, so sameFact still holds', () => {
+    const mtimeMs = 1796845201706
+    const store = new WatchStore(watchDbPath(dir))
+    store.save('s1', stateOf([['a.ts', { size: 71, mtimeMs }]], []))
+    const restored = store.load('s1').tracked.get('a.ts')
+    expect(restored).toEqual({ size: 71, mtimeMs })
+    expect(restored === undefined ? false : sameFact({ size: 71, mtimeMs }, restored)).toBe(true)
     store.close()
   })
 

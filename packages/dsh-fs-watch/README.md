@@ -69,7 +69,7 @@
 
 | 表 | 内容 |
 |---|---|
-| `tracked` | 会话 id + 相对路径 + size + mtime |
+| `tracked` | 会话 id + 相对路径 + size + mtime（整数毫秒） |
 | `unread` | 会话 id + 相对路径 |
 | `meta` | 会话 id + 规则哈希 |
 

@@ -18,7 +18,11 @@
 export interface ObservedFile {
   /** Byte size, reported so a change notice can show the previous value. */
   readonly size: number
-  /** Modification time in epoch milliseconds, kept for the same reason. */
+  /**
+   * Modification time as whole milliseconds since the Unix epoch. Adapters truncate
+   * away sub-millisecond detail: finer resolution cannot change whether a file
+   * changed, and floats do not belong in the stored facts.
+   */
   readonly mtimeMs: number
 }
 
