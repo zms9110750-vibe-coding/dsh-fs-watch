@@ -63,9 +63,14 @@ export function lockedPaths(toolName: string, args: unknown): string[] {
  */
 export function workspacePathOf(root: string, rawPath: string): string | undefined {
   if (rawPath.length === 0) return undefined
+  // Treat both separators as separators on every host. The model may write
+  // `src\a.ts` even when the workspace sits on a POSIX filesystem; without this
+  // the same argument would be one literal file name on POSIX but a traversal
+  // on Windows, so the lock would behave differently per platform.
+  const normalized = rawPath.replaceAll('\\', '/')
   // Resolve relative arguments against the workspace root so `..` segments are
   // normalized and a path that escapes is recognized as outside.
-  const absolute = isAbsolute(rawPath) || WINDOWS_ABS.test(rawPath) ? rawPath : resolve(root, rawPath)
+  const absolute = isAbsolute(normalized) || WINDOWS_ABS.test(normalized) ? normalized : resolve(root, normalized)
   const relative = workspaceRelative(root, absolute)
   return relative === undefined || relative.length === 0 ? undefined : relative
 }
